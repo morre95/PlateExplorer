@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="sv">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlateExplorer · Kameratest</title>
+<style>
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; color: #f4f7f9; background: #101518; }
+  * { box-sizing: border-box }
+  body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column }
+  header, footer, nav, .group { display: flex; gap: .75rem; align-items: center }
+  header, footer { padding: .8rem clamp(.8rem, 3vw, 3rem); justify-content: space-between }
+  header { flex-wrap: wrap }
+  header strong { font-size: 1.25rem; letter-spacing: -.04em }
+  small, a { color: #b6c3ca }
+  #number { font: bold 1rem monospace; color: #d4fb64; white-space: nowrap }
+  main { flex: 1; position: relative; background: #060809; min-height: 120px }
+  img { position: absolute; width: 100%; height: 100%; object-fit: contain; cursor: zoom-in }
+  button, select { font: inherit; border-radius: .55rem; background: #20292e; border: 1px solid #39444a;
+    min-height: 44px; padding: 0 .95rem; cursor: pointer; color: inherit; font-weight: 550 }
+  button:hover, select:hover { background: #34444c }
+  :focus-visible { outline: 3px solid #aebffc; outline-offset: 3px }
+  #next { background: #d4fb64; color: #141a16; border-color: transparent }
+  #next:hover { background: #e3ff96 }
+  #answer { padding: .75rem clamp(.8rem, 3vw, 3rem); line-height: 1.6; background: #20292e }
+  #answer b { color: #d4fb64; letter-spacing: .03em }
+  #answer small { display: block }
+  footer { flex-wrap: wrap }
+  .focus header, .focus footer, .focus #answer { display: none }
+  .focus main { background: black }
+  .focus img { cursor: zoom-out }
+  @media(max-width: 760px), (max-height: 560px) {
+    .hint { display: none }
+    button,select { font-size: .9rem; padding: 0 .65rem }
+    header, footer { padding: .55rem .75rem }
+    .group, nav { gap: .45rem }
+    #list { max-width: 68vw }
+  }
+  @media(max-width: 600px) {
+    footer { justify-content: center }
+    .group { width: 100%; justify-content: space-between }
+  }
+</style>
+<header>
+  <strong>PlateExplorer</strong>
+  <small class="hint">Byt bild med ← → &nbsp; · &nbsp; F visar helskärm &nbsp; · &nbsp; Esc går tillbaka</small>
+  <button id="full">Helskärm ⛶</button>
+</header>
+<main>
+  <img id="photo" src="bilder/SE-01.jpg" alt="Bil med registreringsskylt" title="Klicka för att visa eller lämna helskärm">
+</main>
+<aside id="answer" hidden aria-live="polite">
+  <b id="plate"></b> &nbsp; <span id="note"></span>
+  <small>Appens modeller läste JPG-filen en gång. Samma resultat skickades tre gånger till appens formatfilter för att simulera läget Tre i rad. Mobilkameran kan ge andra resultat. <a href="facit.csv" download>Hämta hela facit</a></small>
+</aside>
+<footer>
+  <div class="group">
+    <span id="number"></span>
+    <select id="list" aria-label="Välj testbild"></select>
+  </div>
+  <nav aria-label="Bildspel">
+    <button id="show" aria-expanded="false" aria-controls="answer">Visa facit</button>
+    <button id="prev">← Föregående</button>
+    <button id="next">Nästa →</button>
+  </nav>
+</footer>
+<script>
+  // Variant, nummer på skylten, OCR på originalbilden, bekräftat standardnummer.
+  const cases = [
+    ["Standard","MLB 803","MLB803","MLB 803"],
+    ["Standard","MLB 36U","MLB36U","MLB 36U"],
+    ["USA-format","MLB 803","MLB803","MLB 803"],
+    ["USA-format","MLB 36U","MLB36U","MLB 36U"],
+    ["MC / moped klass 1","MLB 803","MLB803","MLB 803"],
+    ["MC / moped klass 1","MLB 36U","MLB36U","MLB 36U"],
+    ["Personlig","7TECKEN","7TECKEN",null],
+    ["Personlig · liten","TECKEN","TECKEN",null],
+    ["Personlig · tvåradig","TECKEN","TECKEN",null],
+    ["Personlig · utan EU-märke","TECKEN","TECKEN",null],
+    ["Taxi","MLB 803","MLB803","MLB 803"],
+    ["Taxi","MLB 36U","MLB36U","MLB 36U"],
+    ["Taxi · liten","MLB 803","MLB803","MLB 803"],
+    ["Taxi · liten","MLB 36U","MLB36U","MLB 36U"],
+    ["Taxi · personlig","7TECKEN","7TECKEN",null],
+    ["Taxi · personlig liten","TECKEN","TECKEN",null],
+    ["Saluvagn · B","MLB 803","MLB803","MLB 803"],
+    ["Saluvagn · B","MLB 36U","MLB36U","MLB 36U"],
+    ["Saluvagn · B med datum","MLB 803","MLB803","MLB 803"],
+    ["Saluvagn · B med datum","MLB 36U","MLB36U","MLB 36U"],
+    ["Saluvagn · M","MLB 880","MLBM880",null],
+    ["Saluvagn · M med datum","MLB 880","MLB880","MLB 880"],
+    ["Saluvagn · M","MLB 36U","MLBM36U",null],
+    ["Saluvagn · M med datum","MLB 36U","MLB36U","MLB 36U"]
+  ];
+  const byId = id => document.getElementById(id);
+  const number = n => String(n).padStart(2, '0');
+  const list = byId('list');
+  const photo = byId('photo');
+  const answer = byId('answer');
+  cases.forEach(([type], i) => list.add(new Option(number(i+1) + ' · ' + type, i)));
+
+  function reveal(visible) {
+    answer.hidden = !visible;
+    byId('show').textContent = visible ? 'Dölj facit' : 'Visa facit';
+    byId('show').setAttribute('aria-expanded', String(visible));
+  }
+  function display(index) {
+    const i = (index + cases.length) % cases.length;
+    const [type, plate, read, accepted] = cases[i];
+    list.selectedIndex = i;
+    reveal(false);
+    photo.src = 'bilder/SE-' + number(i+1) + '.jpg';
+    photo.alt = type + ' på bil, testbild ' + (i+1);
+    byId('number').textContent = number(i+1) + ' / ' + cases.length;
+    byId('plate').textContent = plate;
+    byId('note').textContent = accepted
+      ? 'OCR läste ' + read + '. Formatfiltret godkände numret.'
+      : /personlig/i.test(type)
+        ? 'OCR läste ' + read + '. Den personliga skylten faller utanför standardformatet.'
+        : 'OCR läste ' + read + ' och tog med det lilla M:et. Formatfiltret avvisade resultatet.';
+    history.replaceState(null, '', '#' + number(i+1));
+  }
+  async function fullscreen() {
+    reveal(false);
+    const entering = document.body.classList.toggle('focus');
+    try {
+      if (entering) await document.documentElement.requestFullscreen?.();
+      else if (document.fullscreenElement) await document.exitFullscreen();
+    } catch { /* Den avskalade vyn fungerar även utan webbläsarens helskärmsläge. */ }
+  }
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) document.body.classList.remove('focus');
+  });
+  const step = delta => display(list.selectedIndex + delta);
+  byId('full').onclick = photo.onclick = fullscreen;
+  byId('prev').onclick = () => step(-1);
+  byId('next').onclick = () => step(1);
+  byId('show').onclick = () => reveal(answer.hidden);
+  list.onchange = () => display(list.selectedIndex);
+  document.addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      step(e.key === 'ArrowRight' ? 1 : -1);
+    }
+    if (e.key.toLowerCase() === 'f' && !e.repeat) fullscreen();
+    if (e.key === 'Escape' && document.body.classList.contains('focus')) fullscreen();
+  });
+  const start = Number(location.hash.slice(1));
+  display(Number.isInteger(start) && start >= 1 && start <= cases.length ? start - 1 : 0);
+</script>
+</html>
