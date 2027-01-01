@@ -1,0 +1,17 @@
+name: plate_explorer
+description: Lokal kameraskanner för svenska registreringsnummer på Android.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ^3.13.0
+dependencies:
+  material_ui: ^1.1.0
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  test: ^1.29.0
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
