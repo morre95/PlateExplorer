@@ -4,11 +4,11 @@ Uppdaterad 2027-01-01. Arbeta i `~/dart/PlateExplorer` och kommunicera på svens
 
 ## Nästa uppgift
 
-Bygg och felsök den befintliga Flutter-prototypen för Android. Målet är att bekräfta att den bakre mobilkameran kan läsa svenska registreringsnummer i realtid. Håll gränssnittet enkelt. Vänta med design, poäng, databas, konton, molntjänster och iOS tills kameratestet är gjort.
+Testa den bakre mobilkameran mot en riktig, stillastående svensk registreringsskylt. Båda ONNX-modellerna har körts på telefonen med syntetiska bilder. Kontrollera särskilt att ramen ligger rätt i den levande förhandsvisningen och att numret bekräftas. Vänta med design, poäng, databas, konton, molntjänster och iOS tills kameratestet är gjort.
 
 ## Börja i rätt repo
 
-- Vid överlämningen stod `main` på `8e0d7d7ce656f056dd93641fc0841a41ec376848`. README.md var ändrad och apps/ ospårad. Hela prototypen ligger alltså i arbetskatalogen och finns ännu inte i HEAD.
+- Den första Android-prototypen finns i `8d37069`. Läs aktuellt git-status för arbetet med ONNX.
 - **PlateExplorer.patch är redan applicerad.** Verifierat med `git apply --reverse --check`. Applicera den inte igen. Läs aktuellt git-status innan du ändrar något. Bevara lokala ändringar och LICENSE. Undvik reset, clean och att skapa om projektet.
 - Den gamla Codex-arbetskopian har en lokal Git-remote. Använd den bara som referens. Hämta inte in dess genererade byggfiler eller tillfälliga SDK-sökvägar.
 
@@ -32,34 +32,38 @@ flutter build apk --debug
 
 Om en fysisk Android-telefon är ansluten och godkänd för USB-felsökning, kör `flutter run -d ENHETS_ID` med dess ID från `flutter devices`. Om telefon saknas, slutför ändå APK-bygget och rapportera filens sökväg. Markera kameratest som återstående.
 
-Första bygget kräver nätåtkomst för beroenden. Flutter 3.50.3 och Dart 3.14.3 användes i arbetskopian. På denna dator finns både Java 27 och JDK 21. Kontrollera vilken JDK Flutter faktiskt använder. Vid kompatibilitetsfel kan du testa JDK 21 i terminalsessionen med `export JAVA_HOME=/usr/lib/jvm/java-21-openjdk` och `export PATH="$JAVA_HOME/bin:$PATH"`. Kontrollera också Android SDK-sökvägen. Installerade plattformar fanns under `$HOME/Android/Sdk`, medan miljövariablerna pekade på `/opt/android-sdk`.
+Första bygget kräver nätåtkomst för beroenden och GitHub Releases. Gradle hämtar och SHA-256-kontrollerar två ONNX-filer i `build/app/generated/plateAssets/models/`. De följer med i APK:n. Efter `flutter clean` hämtas de igen. På denna dator användes `ANDROID_HOME` och `ANDROID_SDK_ROOT` satta till `$HOME/Android/Sdk`, JDK 21 för fristående Gradle och Android Studios JBR 25 för Flutter.
 
 ## Verifierat hittills
 
-I den tidigare arbetskopian gick `flutter analyze --no-pub`, fem Dart-tester via `dart test/reader_test.dart` och `flutter build bundle --debug --no-pub` igenom. Flutter-bundlen verifierar inte Kotlin eller Android-paketeringen.
-
-Gradle stoppades före kompilering av felet ”Could not determine a usable wildcard IP for this machine”. Flutter-testköraren fick inte öppna en socket på 127.0.0.1. Den tidigare sandlådan saknade också DNS-åtkomst. Prova först i CLI-miljön innan du ändrar beroenden. Ingen fungerande APK eller fysisk kameraavläsning är verifierad vid överlämningen.
+- Flutter 3.50.3, Dart 3.14.3. `flutter doctor -v`, `flutter analyze`, `dart test/reader_test.dart` och `flutter test` gick igenom. Fem Dart-tester. Flutter varnar för att den befintliga Kotlin-pluginen behöver migreras inför framtida versioner.
+- Debug-APK byggd i `apps/mobile/build/app/outputs/flutter-apk/app-debug.apk`. Appen installerades och startades via `flutter run` på Samsung SM-S921B, Android 17 (API 37). Kameran startas manuellt. Även releasebygget för ARM64 gick igenom. Projektet använder ännu debugnyckeln även för release.
+- Android Lint rapporterade 0 fel och 9 varningar om beroendeversioner, en äldre resurskatalog och förslag på Kotlin-funktioner. Båda APK-filerna innehöll rätt ONNX-filer enligt SHA-256.
+- Tre instrumenterade tester gick igenom på samma telefon. Tolv syntetiska bilder med ABC 123 eller ABC 12X i tre storlekar och fyra rotationer gav korrekt text. Detekterad ruta täckte över 95 % av skyltens yta och skärningsarean delad med unionens area (IoU) var över 0,75. Tom bild och vanlig text gav inga detektioner. Testerna använder bitmapp i minnet och kräver ingen kamerabehörighet. Kör om med `./gradlew :app:connectedDebugAndroidTest` från `apps/mobile/android`.
+- Under jämförelsen tog YOLOv9-t 512 och OCR cirka 130 ms per syntetisk bild efter uppvärmning. 416 var snabbare men gav vidare rutor. Verklig tid från kamerabild till bekräftelse är ännu okänd.
 
 ## Kodkarta
 
 Alla sökvägar nedan utgår från `apps/mobile`.
 
 - `lib/main.dart` – Flutter-vy, start/paus, kamerabehörighet, livscykel, senast bekräftad skylt. AndroidView och MethodChannel använder `plate_explorer/camera`.
-- `android/app/src/main/kotlin/com/plateexplorer/plate_explorer/MainActivity.kt` – behörigheter, PreviewView, CameraX 1.6.2 och bundlad ML Kit Text Recognition 16.0.1. Bakre kameran, högst cirka åtta analyser per sekund. Native-koden skickar textrader, vy-id och monoton tid i millisekunder till Dart.
+- `android/app/src/main/kotlin/com/plateexplorer/plate_explorer/MainActivity.kt` – behörigheter, CameraX 1.6.2, bakre kamera, analys på separat tråd och ramar via sensorns koordinater till PreviewView. Högst cirka åtta analyser per sekund. Skickar text, detektionsstatus, vy-id och monoton tid till Dart även när ingen skylt finns.
+- `PlateScanner.kt` i samma paket – ONNX Runtime 1.28.0, YOLOv9-t 512 med inbyggd NMS och FastPlateOCR CCT-S v2 Global. Detektion från 0,25. Upp till fyra utsnitt från originalbilden per analys. OCR kräver minst 0,5 per teckenposition. Bildstorlek, färgordning och alfabet är kopplade till de valda modellfilerna.
+- `android/app/src/androidTest/kotlin/com/plateexplorer/plate_explorer/PlateScannerTest.kt` – verkliga modellkörningar på syntetiskt underlag.
 - `lib/features/scanner/plate_reader.dart` – standardformat ABC 123 och ABC 12X. Tre matchande analyser i följd, högst 750 ms mellan träffar. Samma rad två gånger i en bild räknas en gång. En kontinuerligt synlig skylt bekräftas bara en gång.
 - `test/reader_test.dart` – format, otillåtna tecken, avbrott, dubbletter och flera samtidiga skyltar.
 - `android/app/build.gradle.kts` och `android/app/src/main/AndroidManifest.xml` – Android-beroenden och kamerabehörighet.
 
-ML Kit är ett första lokalt OCR-test. Ingen separat skyltdetektor finns. All text som liknar en svensk skylt kan godkännas, och numret behöver läsas som en sammanhängande rad. Inga bilder eller registreringsnummer ska sparas eller skickas till en server. Undvik att skriva riktiga registreringsnummer i loggar.
+Inga bilder eller registreringsnummer ska sparas eller skickas till en server. Undvik att skriva riktiga registreringsnummer i loggar. Kontrollera YOLO-vikternas licens före distribution. Se källor i README.
 
 ## Acceptanstest på telefon
 
 1. Ge kamerabehörighet. Kontrollera att förhandsvisningen är rättvänd och uppdateras.
-2. Visa ett testkort med ABC 123. Kontrollera stabil bekräftelse och byt sedan till ABC 12X.
+2. Visa ett skyltliknande testkort med ABC 123. Kontrollera ramens läge i stående och liggande läge, kontrollera stabil bekräftelse och byt sedan till ABC 12X.
 3. Prova ABC 12O med bokstaven O sist. Om OCR läser O som noll, skilj det från ett fel i formatfiltret. Kontrollera också vanlig text och en tom bild.
 4. Täck kameran. Status ska återgå till sökning medan senaste bekräftelsen står kvar. Prova paus, återstart, nekad behörighet och bakgrund/återgång.
 5. Testa stillastående i dagsljus med en verklig skylt. Anteckna telefonmodell, Android-version, avstånd, tid till träff, missar och falska träffar. Skilj på fungerande testkort och verkliga skyltar.
-6. Om resultatet är svagt, kontrollera först fokus, rotation, bildupplösning och om ML Kit delar upp texten. Jämför därefter vid behov med ONNX Runtime, en liten skyltdetektor och Fast Plate OCR. Kontrollera modelllicenser före distribution.
+6. Utan ram, kontrollera fokus, rotation, kameraupplösning och detektion. Vid korrekt ram men utebliven bekräftelse, kontrollera beskärning, teckensäkerhet, formatfilter och tid mellan analyser.
 
 Rapportera ändrade filer, byggresultat, genomförda tester och kvarvarande osäkerheter. Uppdatera gärna denna fil med observerade resultat.
 

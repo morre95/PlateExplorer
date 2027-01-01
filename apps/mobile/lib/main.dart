@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
 import 'features/scanner/plate_reader.dart';
 
 void main() => runApp(
@@ -96,9 +97,11 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     final hits = reader.progress;
     final label = hits >= PlateReader.requiredHits
         ? 'Bekräftad i tre bildrutor'
-        : hits == 0
-        ? 'Söker efter ABC 123 eller ABC 12X'
-        : 'Kontrollerar skylt · $hits/3';
+        : hits > 0
+        ? 'Kontrollerar skylt · $hits/3'
+        : data['detected'] == true
+        ? 'Skylt hittad · försöker läsa numret'
+        : 'Söker efter ABC 123 eller ABC 12X';
     if (plates.isNotEmpty || status != label) {
       setState(() {
         status = label;
@@ -157,8 +160,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
                           child: Padding(
                             padding: const EdgeInsets.all(24),
                             child: Text(
-                              error ??
-                                  'Bakre kamera · lokal avläsning\nInga bilder sparas',
+                              error ?? 'Bakre kamera · lokal avläsning\nInga bilder sparas',
                               textAlign: TextAlign.center,
                             ),
                           ),
