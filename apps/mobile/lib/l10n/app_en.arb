@@ -5,6 +5,28 @@
   "systemLanguage": "System default",
   "developerSettings": "Developer settings",
   "plateEngine": "Plate recognition engine",
+  "confirmation": "Confirmation",
+  "consecutive": "Three in a row",
+  "consecutiveDescription": "Read the same number in three consecutive frames, anywhere in the image.",
+  "perspectiveEngine": "YOLO + Fast Plate OCR with perspective correction",
+  "perspectiveDescription": "Find four corners, straighten the plate and check image quality before OCR. An orange outline means the image was rejected.",
+  "weighted": "Confidence-weighted voting",
+  "weightedDescription": "Track plates separately and combine up to five frames within 1.2 seconds. Each character needs at least three confident votes.",
+  "requiresFastPlate": "Select a Fast Plate OCR engine to get confidence scores for each character.",
+  "confirmedWeighted": "Confirmed by character voting",
+  "cornersFailed": "Four corners not found · Try another angle",
+  "qualityFailed": "Low image quality · Move closer and hold still",
+  "voting": "Collecting reads · {hits}/{requiredHits}",
+  "@voting": {
+    "placeholders": {
+      "hits": {
+        "type": "int"
+      },
+      "requiredHits": {
+        "type": "int"
+      }
+    }
+  },
   "mlKitDescription": "Read text in the entire image. Printed text can also match.",
   "yoloMlKitDescription": "Find plates with YOLO and read them with ML Kit.",
   "yoloFastDescription": "Find plates with YOLO and read them with Fast Plate OCR.",

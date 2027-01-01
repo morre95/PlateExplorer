@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../scanner/plate_reader.dart';
 import 'app_settings.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -78,6 +79,40 @@ class SettingsPage extends StatelessWidget {
                         enabled: engine.available,
                         title: Text(engine.label(strings)),
                         subtitle: Text(engine.description(strings)),
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Text(
+                  strings.confirmation,
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
+              RadioGroup<ConfirmationMode>(
+                groupValue: settings.confirmation,
+                onChanged: (value) {
+                  if (value != null) {
+                    _save(context, settings.setConfirmation(value));
+                  }
+                },
+                child: Column(
+                  children: [
+                    for (final mode in ConfirmationMode.values)
+                      RadioListTile<ConfirmationMode>(
+                        value: mode,
+                        enabled:
+                            mode == ConfirmationMode.consecutive ||
+                            settings.engine.supportsVoting,
+                        title: Text(mode.label(strings)),
+                        subtitle: Text(
+                          mode == ConfirmationMode.weighted &&
+                                  !settings.engine.supportsVoting
+                              ? strings.requiresFastPlate
+                              : mode.description(strings),
+                        ),
                       ),
                   ],
                 ),

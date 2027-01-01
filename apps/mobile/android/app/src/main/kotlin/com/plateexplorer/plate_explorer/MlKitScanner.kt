@@ -39,7 +39,10 @@ internal class MlKitScanner : PlateScanner, PlateOcr {
         return candidates(frame, rotation).onEach { toBuffer.mapRect(it.bounds) }
     }
 
-    override fun recognize(frame: Bitmap, box: RectF, rotation: Int): String? {
+    override fun readPlate(frame: Bitmap, box: RectF, rotation: Int) =
+        Plate(box, recognize(frame, box, rotation))
+
+    fun recognize(frame: Bitmap, box: RectF, rotation: Int): String? {
         // Keep the original aspect ratio and a small margin around the text.
         val crop = Rect()
         box.roundOut(crop)

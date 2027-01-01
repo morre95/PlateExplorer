@@ -65,12 +65,13 @@ class ScannerPage extends StatefulWidget {
 
 class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   static const channel = MethodChannel('plate_explorer/camera');
-  PlateReader reader = PlateReader();
+  late PlateReader reader;
   bool active = false, busy = false, foreground = true, configuring = false;
   int? viewId;
   _ScannerError? error;
   String? last;
   bool? detected;
+  String? rejection;
 
   bool get showCamera => active && foreground && !configuring;
   int get displayedHits => reader.progress.clamp(0, PlateReader.requiredHits);
@@ -78,6 +79,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    resetStream();
     WidgetsBinding.instance.addObserver(this);
     channel.setMethodCallHandler(onEvent);
   }
@@ -93,13 +95,15 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   }
 
   void resetStream() {
-    reader = PlateReader();
+    reader = PlateReader(mode: widget.settings.confirmation);
     viewId = null;
     detected = null;
+    rejection = null;
   }
 
   Future<void> openSettings() async {
     final previous = widget.settings.engine;
+    final previousConfirmation = widget.settings.confirmation;
     // Dispose the platform view while settings are open. Frames from the old
     // session must never count towards a confirmation in the new session.
     setState(() {
@@ -114,7 +118,9 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       configuring = false;
-      if (previous != widget.settings.engine) {
+      resetStream();
+      if (previous != widget.settings.engine ||
+          previousConfirmation != widget.settings.confirmation) {
         last = null;
         error = null;
       }
@@ -159,14 +165,25 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     }
     if (call.method != 'frame') return;
     final previous = displayedHits;
-    final plates = reader.accept(
-      (data['lines'] as List).cast<String>(),
-      data['ms'] as int,
-    );
+    final ms = data['ms'] as int;
+    final plates = reader.mode == ConfirmationMode.weighted
+        ? reader.acceptFrame(
+            (data['observations'] as List)
+                .cast<Map>()
+                .map(PlateObservation.fromMap)
+                .toList(),
+            ms,
+          )
+        : reader.accept((data['lines'] as List).cast<String>(), ms);
     final found = data['detected'] == true;
-    if (plates.isNotEmpty || detected != found || previous != displayedHits) {
+    final reason = data['rejection'] as String?;
+    if (plates.isNotEmpty ||
+        detected != found ||
+        previous != displayedHits ||
+        rejection != reason) {
       setState(() {
         detected = found;
+        rejection = reason;
         if (plates.isNotEmpty) last = plates.join('  ·  ');
       });
     }
@@ -175,7 +192,13 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   String status(AppLocalizations strings) {
     if (!active) return strings.tryStationary;
     if (detected == null) return strings.aimCamera;
+    if (rejection == 'corners') return strings.cornersFailed;
+    if (rejection == 'quality') return strings.qualityFailed;
     final hits = displayedHits;
+    if (reader.mode == ConfirmationMode.weighted) {
+      if (hits >= PlateReader.requiredHits) return strings.confirmedWeighted;
+      if (hits > 0) return strings.voting(hits, PlateReader.requiredHits);
+    }
     if (hits >= PlateReader.requiredHits) return strings.confirmed;
     if (hits > 0) return strings.checking(hits, PlateReader.requiredHits);
     return detected! ? strings.detected : strings.searching;
@@ -214,6 +237,12 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
                           widget.settings.engine.label(strings),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
+                        if (widget.settings.engine.supportsVoting)
+                          Text(
+                            widget.settings.confirmation.label(strings),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: mint),
+                          ),
                       ],
                     ),
                   ),

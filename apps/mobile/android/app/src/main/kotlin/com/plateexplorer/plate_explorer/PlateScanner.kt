@@ -16,7 +16,14 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 
 // Bounds are in the original (unrotated) CameraX buffer, even for portrait previews.
-internal data class Plate(val bounds: RectF, val text: String?)
+internal data class Plate(
+    val bounds: RectF,
+    val text: String?,
+    val candidate: String? = text,
+    val scores: List<Float> = emptyList(),
+    val corners: FloatArray? = null,
+    val rejection: String? = null
+)
 
 // A camera session owns exactly one scanner. Construction, inference and
 // cleanup all run on the analysis worker, including ML Kit's blocking wait.
@@ -30,13 +37,14 @@ internal interface PlateScanner : AutoCloseable {
             "mlKit" -> MlKitScanner()
             "yoloMlKit" -> YoloScanner(assets) { MlKitScanner() }
             "yoloFastPlate" -> YoloScanner(assets) { FastPlateOcr(assets) }
+            "yoloPerspective" -> YoloScanner(assets) { FastPlateOcr(assets, rectify = true) }
             else -> throw IllegalArgumentException("Unsupported scanner engine")
         }
     }
 }
 
 internal interface PlateOcr : AutoCloseable {
-    fun recognize(frame: Bitmap, box: RectF, rotation: Int): String?
+    fun readPlate(frame: Bitmap, box: RectF, rotation: Int): Plate
 }
 
 private fun loadModel(assets: AssetManager, name: String) = OrtSession.SessionOptions().use { options ->
@@ -92,7 +100,7 @@ private class YoloScanner(assets: AssetManager, createOcr: () -> PlateOcr) : Pla
                 detections(rows, toBuffer, frame.width.toFloat(), frame.height.toFloat())
             }
         }
-        return boxes.map { Plate(it, ocr.recognize(frame, it, rotation)) }
+        return boxes.map { ocr.readPlate(frame, it, rotation) }
     }
 
     private fun detections(rows: FloatBuffer, toBuffer: Matrix, width: Float, height: Float): List<RectF> {
@@ -130,7 +138,8 @@ private class YoloScanner(assets: AssetManager, createOcr: () -> PlateOcr) : Pla
     }
 }
 
-private class FastPlateOcr(assets: AssetManager) : PlateOcr {
+internal class FastPlateOcr(assets: AssetManager, rectify: Boolean = false) : PlateOcr {
+    private val rectifier = if (rectify) PlateRectifier() else null
     private val env = OrtEnvironment.getEnvironment()
     private val filter = Paint(Paint.FILTER_BITMAP_FLAG)
     private val ocrImage = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
@@ -138,7 +147,7 @@ private class FastPlateOcr(assets: AssetManager) : PlateOcr {
     private val ocrInput = ByteBuffer.allocateDirect(WIDTH * HEIGHT * 3).order(ByteOrder.nativeOrder())
     private val ocr = loadModel(assets, "cct_s_v2_global.onnx")
 
-    override fun recognize(frame: Bitmap, box: RectF, rotation: Int): String? {
+    override fun readPlate(frame: Bitmap, box: RectF, rotation: Int): Plate {
         // CCT-S v2 stretches the upright crop to 128x64, interleaved RGB uint8 (NHWC).
         val sideways = rotation == 90 || rotation == 270
         val width = if (sideways) box.height() else box.width()
@@ -146,9 +155,24 @@ private class FastPlateOcr(assets: AssetManager) : PlateOcr {
         val toOcr = Matrix().apply {
             setTranslate(-box.centerX(), -box.centerY())
             postRotate(rotation.toFloat())
-            postScale(WIDTH / width, HEIGHT / height)
-            postTranslate(WIDTH / 2f, HEIGHT / 2f)
+            postScale(1f / width, 1f / height)
+            postTranslate(0.5f, 0.5f)
         }
+        if (rectifier != null) {
+            if (width < 64 || height < 16) return Plate(box, null, rejection = "quality")
+            val corners = rectifier.corners(frame, toOcr)
+                ?: return Plate(box, null, rejection = "corners")
+            if (!toOcr.setPolyToPoly(corners, 0, DESTINATION, 0, 4)) {
+                return Plate(box, null, rejection = "corners")
+            }
+            drawCrop(frame, toOcr)
+            // Corners stay in upright reading order even when the sensor is rotated.
+            val bounds = RectF(corners[0], corners[1], corners[0], corners[1])
+            for (i in 2..6 step 2) bounds.union(corners[i], corners[i + 1])
+            if (!readable()) return Plate(bounds, null, corners = corners, rejection = "quality")
+            return infer(bounds, corners)
+        }
+        toOcr.postScale(WIDTH.toFloat(), HEIGHT.toFloat())
         drawCrop(frame, toOcr)
         // YOLO can include the mounting bracket. Trim only if BOTH long white
         // edges are clear. Keep the original box for tilted or low-contrast plates.
@@ -163,6 +187,27 @@ private class FastPlateOcr(assets: AssetManager) : PlateOcr {
             toOcr.postScale(1f, HEIGHT / crop.height())
             drawCrop(frame, toOcr)
         }
+        return infer(box, null)
+    }
+
+    // Require contrast and enough sharp vertical strokes on the rectified image.
+    private fun readable(): Boolean {
+        var sharp = 0
+        var min = 255
+        var max = 0
+        for (y in HEIGHT / 5 until HEIGHT * 4 / 5) {
+            for (x in WIDTH / 8 until WIDTH - 4) {
+                val i = y * WIDTH + x
+                val value = Color.green(pixels[i])
+                min = minOf(min, value)
+                max = maxOf(max, value)
+                if (kotlin.math.abs(value - Color.green(pixels[i - 1])) > 30) sharp++
+            }
+        }
+        return max - min >= 65 && sharp >= 100
+    }
+
+    private fun infer(box: RectF, corners: FloatArray?): Plate {
         ocrInput.rewind()
         for (i in 0 until WIDTH * HEIGHT) {
             val p = pixels[i]
@@ -173,7 +218,7 @@ private class FastPlateOcr(assets: AssetManager) : PlateOcr {
         ocrInput.rewind()
         return OnnxTensor.createTensor(env, ocrInput, OCR_SHAPE, OnnxJavaType.UINT8).use { input ->
             ocr.run(mapOf("input" to input), setOf("plate")).use { output ->
-                decode((output[0] as OnnxTensor).floatBuffer)
+                decode((output[0] as OnnxTensor).floatBuffer, box, corners)
             }
         }
     }
@@ -201,9 +246,10 @@ private class FastPlateOcr(assets: AssetManager) : PlateOcr {
         return null
     }
 
-    private fun decode(scores: FloatBuffer): String? {
+    private fun decode(scores: FloatBuffer, box: RectF, corners: FloatArray?): Plate {
         // Ten independent slots, including padding. Repeated characters are significant.
         val text = StringBuilder()
+        val confidenceBySlot = FloatArray(10)
         repeat(10) {
             var best = 0
             var confidence = 0f
@@ -214,14 +260,19 @@ private class FastPlateOcr(assets: AssetManager) : PlateOcr {
                     confidence = score
                 }
             }
-            if (confidence < 0.5f) return null
+            confidenceBySlot[it] = confidence
             text.append(ALPHABET[best])
         }
-        return text.toString().trimEnd('_').ifEmpty { null }
+        val candidate = text.toString().trimEnd('_').ifEmpty { null }
+        // Keep the baseline threshold. Voting can still use the strong slots
+        // from an otherwise uncertain reading.
+        val accepted = candidate?.takeIf { confidenceBySlot.all { it >= 0.5f } }
+        return Plate(box, accepted, candidate, confidenceBySlot.take(candidate?.length ?: 0), corners)
     }
 
     override fun close() {
         ocr.close()
+        rectifier?.close()
         ocrImage.recycle()
     }
 
@@ -229,6 +280,7 @@ private class FastPlateOcr(assets: AssetManager) : PlateOcr {
         const val WIDTH = 128
         const val HEIGHT = 64
         const val ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+        val DESTINATION = floatArrayOf(0f, 0f, 128f, 0f, 128f, 64f, 0f, 64f)
         val OCR_SHAPE = longArrayOf(1, HEIGHT.toLong(), WIDTH.toLong(), 3)
     }
 }

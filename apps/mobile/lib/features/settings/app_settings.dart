@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../scanner/plate_reader.dart';
 
 enum AppLanguage {
   system(null),
@@ -23,8 +24,11 @@ enum ScannerEngine {
   mlKit,
   yoloMlKit,
   yoloFastPlate,
+  yoloPerspective,
   custom,
   customOcr;
+
+  bool get supportsVoting => this == yoloFastPlate || this == yoloPerspective;
 
   bool get available => this != custom && this != customOcr;
 
@@ -32,6 +36,7 @@ enum ScannerEngine {
     mlKit => 'Google ML Kit',
     yoloMlKit => 'YOLO + Google ML Kit',
     yoloFastPlate => 'YOLO + Fast Plate OCR',
+    yoloPerspective => strings.perspectiveEngine,
     custom => strings.customModel,
     customOcr => strings.customModelAndOcr,
   };
@@ -40,24 +45,47 @@ enum ScannerEngine {
     mlKit => strings.mlKitDescription,
     yoloMlKit => strings.yoloMlKitDescription,
     yoloFastPlate => strings.yoloFastDescription,
+    yoloPerspective => strings.perspectiveDescription,
     custom || customOcr => strings.unavailable,
   };
 }
 
+extension ConfirmationLabels on ConfirmationMode {
+  String label(AppLocalizations strings) => switch (this) {
+    ConfirmationMode.consecutive => strings.consecutive,
+    ConfirmationMode.weighted => strings.weighted,
+  };
+
+  String description(AppLocalizations strings) => switch (this) {
+    ConfirmationMode.consecutive => strings.consecutiveDescription,
+    ConfirmationMode.weighted => strings.weightedDescription,
+  };
+}
+
 class AppSettings extends ChangeNotifier {
-  AppSettings._(this._preferences, this._language, this._engine);
+  AppSettings._(
+    this._preferences,
+    this._language,
+    this._engine,
+    this._confirmation,
+  );
 
   final SharedPreferencesAsync _preferences;
   AppLanguage _language;
   ScannerEngine _engine;
+  ConfirmationMode _confirmation;
 
   AppLanguage get language => _language;
   ScannerEngine get engine => _engine;
+  ConfirmationMode get confirmation =>
+      _engine.supportsVoting ? _confirmation : ConfirmationMode.consecutive;
 
   static Future<AppSettings> load(SharedPreferencesAsync preferences) async {
     Map<String, Object?> values;
     try {
-      values = await preferences.getAll(allowList: {'language', 'engine'});
+      values = await preferences.getAll(
+        allowList: {'language', 'engine', 'confirmation'},
+      );
     } on Exception {
       // The scanner can still run with defaults if storage is unavailable.
       values = {};
@@ -71,6 +99,10 @@ class AppSettings extends ChangeNotifier {
       ScannerEngine.values.firstWhere(
         (value) => value.available && value.name == values['engine'],
         orElse: () => ScannerEngine.mlKit,
+      ),
+      ConfirmationMode.values.firstWhere(
+        (value) => value.name == values['confirmation'],
+        orElse: () => ConfirmationMode.consecutive,
       ),
     );
   }
@@ -87,5 +119,12 @@ class AppSettings extends ChangeNotifier {
     _engine = engine;
     notifyListeners();
     await _preferences.setString('engine', engine.name);
+  }
+
+  Future<void> setConfirmation(ConfirmationMode mode) async {
+    if (!_engine.supportsVoting || mode == _confirmation) return;
+    _confirmation = mode;
+    notifyListeners();
+    await _preferences.setString('confirmation', mode.name);
   }
 }

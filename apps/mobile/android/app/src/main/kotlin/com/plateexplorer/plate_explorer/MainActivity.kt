@@ -7,7 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.RectF
+import android.graphics.Path
 import android.hardware.display.DisplayManager
 import android.os.SystemClock
 import android.util.Size
@@ -150,16 +150,37 @@ private class Scanner(
                 frame.recycle()
             }
             val lines = plates.mapNotNull { it.text }
+            val observations = plates.map { plate ->
+                val box = plate.bounds
+                mapOf(
+                    "text" to plate.candidate, "scores" to plate.scores,
+                    "box" to listOf(box.left, box.top, box.width(), box.height())
+                )
+            }
+            val rejection = if (plates.all { it.rejection != null }) plates.firstOrNull()?.rejection else null
             main.execute {
                 if (disposed) return@execute
                 val toView = cameraView.sensorToViewTransform
-                plateOverlay.boxes = if (invertible && toView != null) {
+                plateOverlay.outlines = if (invertible && toView != null) {
                     toSensor.postConcat(toView)
-                    plates.map { RectF(it.bounds).apply { toSensor.mapRect(this) } }
+                    plates.map { plate ->
+                        val path = Path()
+                        val points = plate.corners
+                        if (points == null) {
+                            path.addRect(plate.bounds, Path.Direction.CW)
+                        } else {
+                            path.moveTo(points[0], points[1])
+                            for (i in 2..6 step 2) path.lineTo(points[i], points[i + 1])
+                            path.close()
+                        }
+                        path.transform(toSensor)
+                        path to (plate.rejection != null)
+                    }
                 } else emptyList()
                 // Empty frames are significant: they break a streak in PlateReader.
                 channel.invokeMethod("frame", mapOf(
-                    "id" to id, "lines" to lines, "ms" to now, "detected" to plates.isNotEmpty()
+                    "id" to id, "lines" to lines, "ms" to now, "detected" to plates.isNotEmpty(),
+                    "observations" to observations, "rejection" to rejection
                 ))
             }
         } catch (_: Exception) {
@@ -185,17 +206,19 @@ private class Scanner(
 
 private class PlateOverlay(context: Context) : View(context) {
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(100, 229, 189)
         style = Paint.Style.STROKE
         strokeWidth = 2 * resources.displayMetrics.density
     }
-    var boxes = emptyList<RectF>()
+    var outlines = emptyList<Pair<Path, Boolean>>()
         set(value) {
             field = value
             invalidate()
         }
 
     override fun onDraw(canvas: Canvas) {
-        for (box in boxes) canvas.drawRect(box, stroke)
+        for ((path, rejected) in outlines) {
+            stroke.color = if (rejected) Color.rgb(255, 190, 90) else Color.rgb(100, 229, 189)
+            canvas.drawPath(path, stroke)
+        }
     }
 }

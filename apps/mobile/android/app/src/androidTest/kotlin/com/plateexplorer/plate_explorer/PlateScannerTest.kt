@@ -14,7 +14,44 @@ import org.junit.Test
 
 class PlateScannerTest {
     private val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
-    private val engines = listOf("mlKit", "yoloMlKit", "yoloFastPlate")
+    private val engines = listOf("mlKit", "yoloMlKit", "yoloFastPlate", "yoloPerspective")
+
+    @Test
+    fun perspectiveReadsSlantedPlateAndReportsCorners() {
+        PlateScanner.create(assets, "yoloPerspective").use { scanner ->
+            val frame = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+            val source = floatArrayOf(392f, 376f, 808f, 376f, 808f, 464f, 392f, 464f)
+            val expected = floatArrayOf(397f, 360f, 794f, 393f, 786f, 466f, 410f, 457f)
+            val warp = Matrix()
+            assertTrue(warp.setPolyToPoly(source, 0, expected, 0, 4))
+            val canvas = Canvas(frame)
+            canvas.concat(warp)
+            drawTestPlate(canvas, 600f, 420f, "ABC 12X")
+            val result = scanner.scan(frame, 0).single()
+            assertEquals(result.rejection, "ABC12X", result.text)
+            val corners = requireNotNull(result.corners)
+            for (i in expected.indices) assertEquals("corner $i", expected[i], corners[i], 10f)
+        }
+    }
+
+    @Test
+    fun perspectiveRejectsBlankPlateBeforeOcr() {
+        val frame = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        drawTestPlate(Canvas(frame), 600f, 420f, "ABC 123")
+        Canvas(frame).drawRect(430f, 380f, 803f, 460f, Paint().apply { color = Color.WHITE })
+        // Supply a known detection so a YOLO miss cannot make this test pass.
+        FastPlateOcr(assets, rectify = true).use { ocr ->
+            val box = RectF(375f, 355f, 825f, 485f)
+            val plate = ocr.readPlate(frame, box, 0)
+            assertEquals(null, plate.candidate)
+            assertEquals("quality", plate.rejection)
+            assertEquals(8, plate.corners?.size)
+            frame.eraseColor(Color.GRAY)
+            assertEquals("corners", ocr.readPlate(frame, box, 0).rejection)
+            val tiny = RectF(100f, 100f, 140f, 110f)
+            assertEquals("quality", ocr.readPlate(frame, tiny, 0).rejection)
+        }
+    }
 
     @Test
     fun blankFrameAndUnrelatedTextHaveNoDetections() {
@@ -91,7 +128,12 @@ class PlateScannerTest {
         val results = scanner.scan(frame, rotation)
         assertEquals(sample, 1, results.size)
         val plate = results.single()
-        assertEquals(sample, number.replace(" ", ""), plate.text)
+        assertEquals("$sample, rejection=${plate.rejection}", number.replace(" ", ""), plate.text)
+        if (engine == "yoloFastPlate" || engine == "yoloPerspective") {
+            assertEquals(6, plate.scores.size)
+            assertTrue(plate.scores.all { it in 0f..1f })
+        }
+        if (engine == "yoloPerspective") assertEquals(8, plate.corners?.size)
         val box = plate.bounds
         val overlap = RectF(box)
         assertTrue(sample, overlap.intersect(expected))
