@@ -1,19 +1,64 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'features/scanner/plate_reader.dart';
+import 'features/settings/app_settings.dart';
+import 'features/settings/settings_page.dart';
+import 'l10n/app_localizations.dart';
 
-void main() => runApp(
-  MaterialApp(
-    title: 'PlateExplorer',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData.dark(),
-    home: const ScannerPage(),
-  ),
-);
+const mint = Color(0xff64e5bd);
+const background = Color(0xff0e1821);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final settings = await AppSettings.load(SharedPreferencesAsync());
+  runApp(PlateExplorer(settings: settings));
+}
+
+class PlateExplorer extends StatelessWidget {
+  const PlateExplorer({super.key, required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: settings,
+    builder: (context, _) => MaterialApp(
+      title: 'PlateExplorer',
+      debugShowCheckedModeBanner: false,
+      locale: settings.language.locale,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: ThemeData.dark().copyWith(
+        scaffoldBackgroundColor: background,
+        colorScheme: const ColorScheme.dark(primary: mint, surface: background),
+      ),
+      home: ScannerPage(settings: settings),
+    ),
+  );
+}
+
+enum _ScannerError {
+  permissionDenied,
+  permissionFailed,
+  camera,
+  engine,
+  analysis;
+
+  String message(AppLocalizations strings) => switch (this) {
+    permissionDenied => strings.permissionDenied,
+    permissionFailed => strings.permissionFailed,
+    camera => strings.cameraFailed,
+    engine => strings.engineFailed,
+    analysis => strings.analysisFailed,
+  };
+}
 
 class ScannerPage extends StatefulWidget {
-  const ScannerPage({super.key});
+  const ScannerPage({super.key, required this.settings});
+  final AppSettings settings;
+
   @override
   State<ScannerPage> createState() => _ScannerPageState();
 }
@@ -21,10 +66,14 @@ class ScannerPage extends StatefulWidget {
 class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   static const channel = MethodChannel('plate_explorer/camera');
   PlateReader reader = PlateReader();
-  bool active = false, busy = false, foreground = true;
+  bool active = false, busy = false, foreground = true, configuring = false;
   int? viewId;
-  String? error, last;
-  String status = 'Rikta kameran mot en svensk skylt';
+  _ScannerError? error;
+  String? last;
+  bool? detected;
+
+  bool get showCamera => active && foreground && !configuring;
+  int get displayedHits => reader.progress.clamp(0, PlateReader.requiredHits);
 
   @override
   void initState() {
@@ -46,7 +95,30 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   void resetStream() {
     reader = PlateReader();
     viewId = null;
-    status = 'Rikta kameran mot en svensk skylt';
+    detected = null;
+  }
+
+  Future<void> openSettings() async {
+    final previous = widget.settings.engine;
+    // Dispose the platform view while settings are open. Frames from the old
+    // session must never count towards a confirmation in the new session.
+    setState(() {
+      configuring = true;
+      resetStream();
+    });
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SettingsPage(settings: widget.settings),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      configuring = false;
+      if (previous != widget.settings.engine) {
+        last = null;
+        error = null;
+      }
+    });
   }
 
   Future<void> start() async {
@@ -59,14 +131,10 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         active = granted == true;
-        if (!active) {
-          error = 'Tillåt kamera i appens inställningar och försök igen.';
-        }
+        if (!active) error = _ScannerError.permissionDenied;
       });
     } on PlatformException {
-      if (mounted) {
-        setState(() => error = 'Kunde inte begära kamerabehörighet.');
-      }
+      if (mounted) setState(() => error = _ScannerError.permissionFailed);
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -74,40 +142,43 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
 
   Future<void> onEvent(MethodCall call) async {
     final data = call.arguments as Map;
-    if (!mounted ||
-        !foreground ||
-        !active ||
-        viewId == null ||
-        data['id'] != viewId) {
+    if (!mounted || !showCamera || viewId == null || data['id'] != viewId) {
       return;
     }
     if (call.method == 'failure') {
       setState(() {
         active = false;
-        error = data['message'] as String;
+        error = switch (data['code']) {
+          'camera' => _ScannerError.camera,
+          'engine' => _ScannerError.engine,
+          _ => _ScannerError.analysis,
+        };
         resetStream();
       });
       return;
     }
     if (call.method != 'frame') return;
+    final previous = displayedHits;
     final plates = reader.accept(
       (data['lines'] as List).cast<String>(),
       data['ms'] as int,
     );
-    final hits = reader.progress;
-    final label = hits >= PlateReader.requiredHits
-        ? 'Bekräftad i tre bildrutor'
-        : hits > 0
-        ? 'Kontrollerar skylt · $hits/3'
-        : data['detected'] == true
-        ? 'Skylt hittad · försöker läsa numret'
-        : 'Söker efter ABC 123 eller ABC 12X';
-    if (plates.isNotEmpty || status != label) {
+    final found = data['detected'] == true;
+    if (plates.isNotEmpty || detected != found || previous != displayedHits) {
       setState(() {
-        status = label;
+        detected = found;
         if (plates.isNotEmpty) last = plates.join('  ·  ');
       });
     }
+  }
+
+  String status(AppLocalizations strings) {
+    if (!active) return strings.tryStationary;
+    if (detected == null) return strings.aimCamera;
+    final hits = displayedHits;
+    if (hits >= PlateReader.requiredHits) return strings.confirmed;
+    if (hits > 0) return strings.checking(hits, PlateReader.requiredHits);
+    return detected! ? strings.detected : strings.searching;
   }
 
   @override
@@ -119,28 +190,41 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    const mint = Color(0xff64e5bd);
+    final strings = AppLocalizations.of(context);
     return Scaffold(
-      backgroundColor: const Color(0xff0e1821),
       body: SafeArea(
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
               child: Row(
                 children: [
-                  const Expanded(
-                    child: Text(
-                      'PlateExplorer',
-                      style: TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.bold,
-                      ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'PlateExplorer',
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          widget.settings.engine.label(strings),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
                   Text(
-                    active ? 'SKANNAR' : 'PAUS',
+                    active ? strings.scanning : strings.paused,
                     style: const TextStyle(color: mint, letterSpacing: 1.2),
+                  ),
+                  IconButton(
+                    tooltip: strings.settings,
+                    onPressed: busy || configuring ? null : openSettings,
+                    icon: const Icon(Icons.settings_outlined),
                   ),
                 ],
               ),
@@ -149,18 +233,20 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
               child: ColoredBox(
                 color: Colors.black,
                 child: SizedBox.expand(
-                  child: active && foreground
+                  child: showCamera
                       ? AndroidView(
-                          viewType: 'plate_explorer/camera',
+                          viewType: channel.name,
+                          creationParams: widget.settings.engine.name,
+                          creationParamsCodec: const StandardMessageCodec(),
                           onPlatformViewCreated: (id) {
-                            viewId = id;
+                            if (mounted && showCamera) viewId = id;
                           },
                         )
                       : Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(16),
                             child: Text(
-                              error ?? 'Bakre kamera · lokal avläsning\nInga bilder sparas',
+                              error?.message(strings) ?? strings.cameraInfo,
                               textAlign: TextAlign.center,
                             ),
                           ),
@@ -172,9 +258,9 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  const Text(
-                    'Senast bekräftad',
-                    style: TextStyle(color: Colors.white70),
+                  Text(
+                    strings.lastConfirmed,
+                    style: const TextStyle(color: Colors.white70),
                   ),
                   const SizedBox(height: 6),
                   FittedBox(
@@ -187,10 +273,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  Text(
-                    active ? status : 'Testa med en stillastående skylt',
-                    textAlign: TextAlign.center,
-                  ),
+                  Text(status(strings), textAlign: TextAlign.center),
                   const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
@@ -200,7 +283,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
                         backgroundColor: mint,
                         foregroundColor: Colors.black,
                       ),
-                      onPressed: busy
+                      onPressed: busy || configuring
                           ? null
                           : active
                           ? () => setState(() {
@@ -208,7 +291,9 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
                               resetStream();
                             })
                           : start,
-                      child: Text(active ? 'Pausa kameran' : 'Starta kameran'),
+                      child: Text(
+                        active ? strings.pauseCamera : strings.startCamera,
+                      ),
                     ),
                   ),
                 ],

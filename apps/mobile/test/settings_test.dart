@@ -1,0 +1,180 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:plate_explorer/features/settings/app_settings.dart';
+import 'package:plate_explorer/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _Preferences extends Fake implements SharedPreferencesAsync {
+  final values = <String, Object?>{};
+
+  @override
+  Future<Map<String, Object?>> getAll({Set<String>? allowList}) async => values;
+
+  @override
+  Future<void> setString(String key, String value) async => values[key] = value;
+}
+
+const camera = MethodChannel('plate_explorer/camera');
+
+Future<void> tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  test('Unknown and disabled engines cannot be selected or restored', () async {
+    final prefs = _Preferences();
+    for (final name in ['removed', 'custom', 'customOcr']) {
+      prefs.values.addAll({'engine': name, 'language': 'unsupported'});
+      final settings = await AppSettings.load(prefs);
+      expect(settings.language, AppLanguage.system);
+      expect(settings.engine, ScannerEngine.mlKit);
+      await settings.setEngine(ScannerEngine.custom);
+      await settings.setEngine(ScannerEngine.customOcr);
+      expect(settings.engine, ScannerEngine.mlKit);
+    }
+  });
+
+  testWidgets(
+    'Swedish system language, engine choices and saved English override',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.localesTestValue = const [Locale('sv', 'SE')];
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      final prefs = _Preferences();
+      final settings = await AppSettings.load(prefs);
+      await tester.pumpWidget(PlateExplorer(settings: settings));
+      await tester.pumpAndSettle();
+      expect(find.text('Starta kameran'), findsOneWidget);
+      expect(find.text('Google ML Kit'), findsOneWidget);
+      await tap(tester, find.byTooltip('Inställningar'));
+      expect(find.text('Utvecklarinställningar'), findsOneWidget);
+      final tiles = tester.widgetList<RadioListTile<ScannerEngine>>(
+        find.byType(RadioListTile<ScannerEngine>),
+      );
+      expect(tiles.map((tile) => tile.enabled), [
+        true,
+        true,
+        true,
+        false,
+        false,
+      ]);
+      expect(find.text('Inte tillgänglig än'), findsNWidgets(2));
+      await tap(tester, find.text('Egen tränad modell'));
+      expect(settings.engine, ScannerEngine.mlKit);
+      await tap(tester, find.text('YOLO + Google ML Kit'));
+      expect(settings.engine, ScannerEngine.yoloMlKit);
+      await tap(tester, find.text('YOLO + Fast Plate OCR'));
+      await tester.drag(find.byType(ListView), const Offset(0, 600));
+      await tester.pumpAndSettle();
+      await tap(tester, find.byType(DropdownButton<AppLanguage>));
+      await tap(tester, find.text('English').last);
+      expect(find.text('Developer settings'), findsOneWidget);
+      expect(find.text('Not yet available'), findsNWidgets(2));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Start camera'), findsOneWidget);
+      expect(find.text('YOLO + Fast Plate OCR'), findsOneWidget);
+      tester.view.physicalSize = const Size(740, 360);
+      await tester.pumpAndSettle();
+      expect(find.text('Start camera').hitTestable(), findsOneWidget);
+      expect(prefs.values, {'engine': 'yoloFastPlate', 'language': 'en'});
+      final saved = await AppSettings.load(prefs);
+      expect(saved.engine, ScannerEngine.yoloFastPlate);
+      expect(saved.language, AppLanguage.en);
+    },
+  );
+
+  testWidgets(
+    'Permission errors follow language changes, with English fallback',
+    (tester) async {
+      tester.platformDispatcher.localesTestValue = const [Locale('fr')];
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        camera,
+        (_) async => false,
+      );
+      final settings = await AppSettings.load(_Preferences());
+      await tester.pumpWidget(PlateExplorer(settings: settings));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Start camera'));
+      expect(find.textContaining('Allow camera access'), findsOneWidget);
+      await settings.setLanguage(AppLanguage.sv);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Tillåt kamera'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Switching engines recreates the camera and resets confirmations',
+    (tester) async {
+      final prefs = _Preferences();
+      final settings = await AppSettings.load(prefs);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(camera, (_) async => true);
+      final sessions = <int, Object?>{};
+      messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
+        call,
+      ) async {
+        final args = call.arguments as Map;
+        if (call.method == 'create') {
+          final bytes = args['params'] as Uint8List;
+          final id = args['id'] as int;
+          sessions[id] = const StandardMessageCodec().decodeMessage(
+            ByteData.sublistView(bytes),
+          );
+          return id;
+        }
+        return null;
+      });
+      Future<void> event(String method, int id, int ms) async {
+        final call = MethodCall(method, {
+          'id': id,
+          'ms': ms,
+          'lines': ['ABC123'],
+          'detected': true,
+          'code': 'engine',
+        });
+        await messenger.handlePlatformMessage(
+          camera.name,
+          camera.codec.encodeMethodCall(call),
+          (_) {},
+        );
+        await tester.pump();
+      }
+
+      await tester.pumpWidget(PlateExplorer(settings: settings));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Start camera'));
+      expect(sessions.values, ['mlKit']);
+      final first = sessions.keys.single;
+      await event('frame', first, 100);
+      await event('frame', first, 200);
+      expect(find.text('Checking plate · 2/3'), findsOneWidget);
+      await tap(tester, find.byTooltip('Settings'));
+      expect(find.byType(AndroidView, skipOffstage: false), findsNothing);
+      await tap(tester, find.text('YOLO + Google ML Kit'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(sessions.values, ['mlKit', 'yoloMlKit']);
+      final second = sessions.keys.last;
+      await event('frame', first, 300);
+      await event('frame', second, 400);
+      expect(find.text('Checking plate · 1/3'), findsOneWidget);
+      await event('frame', second, 500);
+      await event('frame', second, 600);
+      expect(find.text('ABC 123'), findsOneWidget);
+      expect(prefs.values, {'engine': 'yoloMlKit'});
+      await event('failure', second, 700);
+      expect(
+        find.text('Could not load the plate recognition engine.'),
+        findsOneWidget,
+      );
+      expect(find.text('Start camera'), findsOneWidget);
+    },
+  );
+}

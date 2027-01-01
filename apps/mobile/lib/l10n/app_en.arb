@@ -1,0 +1,38 @@
+{
+  "@@locale": "en",
+  "settings": "Settings",
+  "language": "Language",
+  "systemLanguage": "System default",
+  "developerSettings": "Developer settings",
+  "plateEngine": "Plate recognition engine",
+  "mlKitDescription": "Read text in the entire image. Printed text can also match.",
+  "yoloMlKitDescription": "Find plates with YOLO and read them with ML Kit.",
+  "yoloFastDescription": "Find plates with YOLO and read them with Fast Plate OCR.",
+  "customModel": "Custom-trained model",
+  "customModelAndOcr": "Custom-trained model + custom-trained OCR",
+  "unavailable": "Not yet available",
+  "saveFailed": "Could not save your settings. Try again.",
+  "scanning": "SCANNING",
+  "paused": "PAUSED",
+  "cameraInfo": "Rear camera · On-device recognition\nNo images are saved",
+  "lastConfirmed": "Last confirmed plate",
+  "tryStationary": "Try a stationary plate",
+  "startCamera": "Start camera",
+  "pauseCamera": "Pause camera",
+  "aimCamera": "Point the camera at a Swedish plate",
+  "searching": "Looking for ABC 123 or ABC 12X",
+  "detected": "Plate found · Reading the number",
+  "checking": "Checking plate · {hits}/{requiredHits}",
+  "@checking": {
+    "placeholders": {
+      "hits": { "type": "int" },
+      "requiredHits": { "type": "int" }
+    }
+  },
+  "confirmed": "Confirmed in three frames",
+  "permissionDenied": "Allow camera access in the app settings and try again.",
+  "permissionFailed": "Could not request camera access.",
+  "cameraFailed": "Could not start the rear camera.",
+  "engineFailed": "Could not load the plate recognition engine.",
+  "analysisFailed": "Could not analyze the camera image."
+}

@@ -4,11 +4,27 @@ Uppdaterad 2027-01-01. Arbeta i `~/dart/PlateExplorer` och kommunicera på svens
 
 ## Nästa uppgift
 
-Testa den bakre mobilkameran mot en riktig, stillastående svensk registreringsskylt. Båda ONNX-modellerna har körts på telefonen med syntetiska bilder. Kontrollera särskilt att ramen ligger rätt i den levande förhandsvisningen och att numret bekräftas. Vänta med design, poäng, databas, konton, molntjänster och iOS tills kameratestet är gjort.
+Jämför de tre valbara motorerna med den bakre mobilkameran på **samma stillastående svenska registreringsskylt**. Alla tre har läst syntetiska bilder på en fysisk telefon. Förhandsvisning, tid till bekräftelse och felträffar i verklig trafikmiljö återstår att kontrollera. Vänta med design, poäng, databas, konton, molntjänster och iOS tills kameratestet är gjort.
+
+## Aktuellt i appen
+
+Kugghjulet öppnar **Inställningar → Utvecklarinställningar → Skyltmotor**. Vald motor står under appnamnet. Alla lägen använder samma svenska formatfilter och krav på tre träffar.
+
+| Val | Id till Android | Beteende |
+| --- | --- | --- |
+| Google ML Kit | `mlKit` | Förval vid nyinstallation. Läser hela bilden. Ramen följer en möjlig textrad. Även tryckt text kan ge träff. |
+| YOLO + Google ML Kit | `yoloMlKit` | YOLO hittar skyltar. ML Kit läser utsnitt med marginal i originalbilden. |
+| YOLO + Fast Plate OCR | `yoloFastPlate` | Tidigare ONNX-kedja. Fast Plate OCR kan även beskära bort hållaren. |
+| Egen tränad modell | `custom` | Avstängd. Modell saknas. |
+| Egen tränad modell + egen tränad OCR | `customOcr` | Avstängd. Båda modellerna saknas. |
+
+- Under **Språk** finns Systemspråk, Svenska och English. Appen följer telefonens språk från början, med engelska som reserv. Även status och felmeddelanden byter språk. Språkvalet ändrar inte vilka registreringsnummer som godkänns.
+- Bara språk och motor sparas lokalt med `SharedPreferencesAsync`. Okända eller avstängda motorer återställs till Google ML Kit vid inläsning. Kameravyn tas bort i inställningarna och återskapas vid återgång om kameran var igång. En ny session börjar med noll träffar. Vid motorbyte rensas också senast bekräftade nummer.
+- När egna modeller finns, lägg till dem i `PlateScanner.create`, testa på telefon och aktivera motsvarande val i `ScannerEngine.available`. Håll Dart-namn, sparade id:n och Android-fabriken synkroniserade.
 
 ## Börja i rätt repo
 
-- Den första Android-prototypen finns i `8d37069`. Läs aktuellt git-status för arbetet med ONNX.
+- Den första Android-prototypen finns i `8d37069` och ONNX-versionen i `8944715`. Kontrollera aktuell arbetskopia för motorval och språkstöd.
 - **PlateExplorer.patch är redan applicerad.** Verifierat med `git apply --reverse --check`. Applicera den inte igen. Läs aktuellt git-status innan du ändrar något. Bevara lokala ändringar och LICENSE. Undvik reset, clean och att skapa om projektet.
 - Den gamla Codex-arbetskopian har en lokal Git-remote. Använd den bara som referens. Hämta inte in dess genererade byggfiler eller tillfälliga SDK-sökvägar.
 
@@ -24,44 +40,55 @@ flutter --version
 flutter doctor -v
 flutter devices
 flutter pub get
+flutter gen-l10n
 flutter analyze
 dart test/reader_test.dart
 flutter test
 flutter build apk --debug
 ```
 
-Om en fysisk Android-telefon är ansluten och godkänd för USB-felsökning, kör `flutter run -d ENHETS_ID` med dess ID från `flutter devices`. Om telefon saknas, slutför ändå APK-bygget och rapportera filens sökväg. Markera kameratest som återstående.
+Med ansluten Android-telefon och godkänd USB-felsökning, kör från `apps/mobile` i följande ordning. Gradles enhetstester kan avinstallera appen efteråt, så starta appen sist. Om telefon saknas, slutför ändå APK-bygget och rapportera filens sökväg. Markera kameratest som återstående.
 
-Första bygget kräver nätåtkomst för beroenden och GitHub Releases. Gradle hämtar och SHA-256-kontrollerar två ONNX-filer i `build/app/generated/plateAssets/models/`. De följer med i APK:n. Efter `flutter clean` hämtas de igen. På denna dator användes `ANDROID_HOME` och `ANDROID_SDK_ROOT` satta till `$HOME/Android/Sdk`, JDK 21 för fristående Gradle och Android Studios JBR 25 för Flutter.
+```bash
+(cd android && ./gradlew :app:connectedDebugAndroidTest :app:lintDebug)
+flutter build apk --release --target-platform android-arm64
+flutter run -d ENHETS_ID
+```
+
+Första bygget kräver nätåtkomst för beroenden och GitHub Releases. Gradle hämtar och SHA-256-kontrollerar två ONNX-filer i `build/app/generated/plateAssets/models/`. Efter `flutter clean` hämtas de igen. ML Kits latinska textmodell följer också med i APK:n. På denna dator användes `ANDROID_HOME` och `ANDROID_SDK_ROOT` satta till `$HOME/Android/Sdk`, `JAVA_HOME=/usr/lib/jvm/java-21-openjdk` för fristående Gradle och Android Studios JBR 25 för Flutter.
 
 ## Verifierat hittills
 
-- Flutter 3.50.3, Dart 3.14.3. `flutter doctor -v`, `flutter analyze`, `dart test/reader_test.dart` och `flutter test` gick igenom. Fem Dart-tester. Flutter varnar för att den befintliga Kotlin-pluginen behöver migreras inför framtida versioner.
+- Flutter 3.50.3, Dart 3.14.3. `flutter doctor -v`, `flutter analyze`, `dart test/reader_test.dart` och `flutter test` gick igenom. Nio tester totalt, varav fem för format och bekräftelser. Widgettesterna simulerar kamerakanalen, språkbyte och motorbyte. Flutter varnar för att den befintliga Kotlin-pluginen behöver migreras inför framtida versioner.
 - Debug-APK byggd i `apps/mobile/build/app/outputs/flutter-apk/app-debug.apk`. Appen installerades och startades via `flutter run` på Samsung SM-S921B, Android 17 (API 37). Kameran startas manuellt. Även releasebygget för ARM64 gick igenom. Projektet använder ännu debugnyckeln även för release.
-- Android Lint rapporterade 0 fel och 9 varningar om beroendeversioner, en äldre resurskatalog och förslag på Kotlin-funktioner. Båda APK-filerna innehöll rätt ONNX-filer enligt SHA-256.
-- Tre instrumenterade tester gick igenom på samma telefon. Tolv syntetiska bilder med ABC 123 eller ABC 12X i tre storlekar och fyra rotationer gav korrekt text. Detekterad ruta täckte över 95 % av skyltens yta och skärningsarean delad med unionens area (IoU) var över 0,75. Tom bild och vanlig text gav inga detektioner. Testerna använder bitmapp i minnet och kräver ingen kamerabehörighet. Kör om med `./gradlew :app:connectedDebugAndroidTest` från `apps/mobile/android`.
-- Under jämförelsen tog YOLOv9-t 512 och OCR cirka 130 ms per syntetisk bild efter uppvärmning. 416 var snabbare men gav vidare rutor. Verklig tid från kamerabild till bekräftelse är ännu okänd.
+- Android Lint rapporterade 0 fel och 9 varningar om beroendeversioner, en äldre resurskatalog och förslag på Kotlin-funktioner. Båda APK-filerna innehöll rätt ONNX-filer enligt SHA-256 samt ML Kit-modellen. Release saknar `android.permission.INTERNET` enligt `aapt2 dump permissions`. Debug har behörigheten för Flutter-verktygen.
+- Fem instrumenterade tester gick igenom på samma telefon. Alla tre motorer läste ABC 123 eller ABC 12X vid tre storlekar och fyra rotationer, totalt 36 lyckade läsningar. Båda YOLO-lägenas rutor täckte över 95 % av skyltens yta. Testet kräver IoU över 0,75 efter Fast Plate OCR:s kantbeskärning och över 0,50 för den ursprungliga YOLO-rutan. För ML Kits textrad kontrolleras att mittpunkten ligger i skylten och att IoU är över 0,40.
+- Tom bild och texten PARKING gav inga träffar. Bara ML Kit på helbild läste ABC 123 som fristående text mot vit bakgrund. Testerna kontrollerar även små utsnitt vid bildkanten och att en ej implementerad motor avvisas. Bilderna ritas i minnet utan kamera. ML Kit delade ibland upp numret som `ABC 1 23`. Därför tar `MlKitScanner` bort mellanrum inom varje textrad innan den skickas vidare. Olika rader hålls isär.
+- Vid den tidigare ONNX-jämförelsen tog YOLOv9-t 512 och Fast Plate OCR cirka 130 ms per syntetisk bild efter uppvärmning. 416 var snabbare men gav vidare rutor. Tiden gäller inte ML Kit.
 
 ## Kodkarta
 
 Alla sökvägar nedan utgår från `apps/mobile`.
 
-- `lib/main.dart` – Flutter-vy, start/paus, kamerabehörighet, livscykel, senast bekräftad skylt. AndroidView och MethodChannel använder `plate_explorer/camera`.
+- `lib/main.dart` – Flutter-vy, språk, start/paus, kamerabehörighet, livscykel, senast bekräftad skylt. AndroidView och MethodChannel använder `plate_explorer/camera`. Motorns id skickas med `creationParams`. Android skickar felkoder som översätts i Flutter.
+- `lib/features/settings/` – inställningsvy och val av språk och motor. `lib/l10n/app_en.arb` och `app_sv.arb` är källor för översättningar. `l10n.yaml` styr genereringen. Genererade Dart-filer ignoreras av Git.
 - `android/app/src/main/kotlin/com/plateexplorer/plate_explorer/MainActivity.kt` – behörigheter, CameraX 1.6.2, bakre kamera, analys på separat tråd och ramar via sensorns koordinater till PreviewView. Högst cirka åtta analyser per sekund. Skickar text, detektionsstatus, vy-id och monoton tid till Dart även när ingen skylt finns.
-- `PlateScanner.kt` i samma paket – ONNX Runtime 1.28.0, YOLOv9-t 512 med inbyggd NMS och FastPlateOCR CCT-S v2 Global. Detektion från 0,25. Upp till fyra utsnitt från originalbilden per analys. OCR kräver minst 0,5 per teckenposition. Bildstorlek, färgordning och alfabet är kopplade till de valda modellfilerna.
+- `PlateScanner.kt` i samma paket – motorfabrik, ONNX Runtime 1.28.0, YOLOv9-t 512 med inbyggd NMS och FastPlateOCR CCT-S v2 Global. Detektion från 0,25. Upp till fyra utsnitt från originalbilden per analys. Fast Plate OCR kräver minst 0,5 per teckenposition. Bildstorlek, färgordning och alfabet är kopplade till de valda modellfilerna.
+- `MlKitScanner.kt` – Google ML Kit Text Recognition 16.0.1. Kan användas som fristående skanner eller för OCR av YOLO-utsnitt. Väntar på resultat på kamerans arbetstråd. Textrutor i rättvänd bild transformeras tillbaka till kamerabufferten.
 - `android/app/src/androidTest/kotlin/com/plateexplorer/plate_explorer/PlateScannerTest.kt` – verkliga modellkörningar på syntetiskt underlag.
 - `lib/features/scanner/plate_reader.dart` – standardformat ABC 123 och ABC 12X. Tre matchande analyser i följd, högst 750 ms mellan träffar. Samma rad två gånger i en bild räknas en gång. En kontinuerligt synlig skylt bekräftas bara en gång.
 - `test/reader_test.dart` – format, otillåtna tecken, avbrott, dubbletter och flera samtidiga skyltar.
-- `android/app/build.gradle.kts` och `android/app/src/main/AndroidManifest.xml` – Android-beroenden och kamerabehörighet.
+- `test/settings_test.dart` – motorval, lagring, språk, fel och ny kamerasession vid byte.
+- `android/app/build.gradle.kts` och `android/app/src/main/AndroidManifest.xml` – Android-beroenden och kamerabehörighet. `android/app/src/release/AndroidManifest.xml` tar bort internetbehörigheten som följer med ML Kits Data Transport-beroende.
 
 Inga bilder eller registreringsnummer ska sparas eller skickas till en server. Undvik att skriva riktiga registreringsnummer i loggar. Kontrollera YOLO-vikternas licens före distribution. Se källor i README.
 
 ## Acceptanstest på telefon
 
-1. Ge kamerabehörighet. Kontrollera att förhandsvisningen är rättvänd och uppdateras.
+1. Kontrollera språkval, att de två egna alternativen är grå och att valen finns kvar efter omstart. Ge kamerabehörighet. Kontrollera att förhandsvisningen är rättvänd och uppdateras.
 2. Visa ett skyltliknande testkort med ABC 123. Kontrollera ramens läge i stående och liggande läge, kontrollera stabil bekräftelse och byt sedan till ABC 12X.
 3. Prova ABC 12O med bokstaven O sist. Om OCR läser O som noll, skilj det från ett fel i formatfiltret. Kontrollera också vanlig text och en tom bild.
-4. Täck kameran. Status ska återgå till sökning medan senaste bekräftelsen står kvar. Prova paus, återstart, nekad behörighet och bakgrund/återgång.
+4. Täck kameran. Status ska återgå till sökning medan senaste bekräftelsen står kvar. Prova paus, återstart, nekad behörighet och bakgrund/återgång. Byt motor under skanning och kontrollera att bekräftelsen nollställs och att kameran återupptas.
 5. Testa stillastående i dagsljus med en verklig skylt. Anteckna telefonmodell, Android-version, avstånd, tid till träff, missar och falska träffar. Skilj på fungerande testkort och verkliga skyltar.
 6. Utan ram, kontrollera fokus, rotation, kameraupplösning och detektion. Vid korrekt ram men utebliven bekräftelse, kontrollera beskärning, teckensäkerhet, formatfilter och tid mellan analyser.
 

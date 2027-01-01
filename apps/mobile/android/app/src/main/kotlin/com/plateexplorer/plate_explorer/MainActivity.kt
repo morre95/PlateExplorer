@@ -45,7 +45,7 @@ class MainActivity : FlutterActivity() {
                 call.method != "requestCamera" -> result.notImplemented()
                 checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ->
                     result.success(true)
-                pending != null -> result.error("busy", "Väntar på kamerabehörighet", null)
+                pending != null -> result.error("busy", null, null)
                 else -> {
                     pending = result
                     requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
@@ -55,7 +55,7 @@ class MainActivity : FlutterActivity() {
         flutterEngine.platformViewsController.registry.registerViewFactory(
             CAMERA, object : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
                 override fun create(context: Context, viewId: Int, args: Any?): PlatformView =
-                    Scanner(context, this@MainActivity, channel, viewId)
+                    Scanner(context, this@MainActivity, channel, viewId, args as? String)
             }
         )
     }
@@ -73,7 +73,8 @@ private class Scanner(
     context: Context,
     owner: MainActivity,
     private val channel: MethodChannel,
-    private val id: Int
+    private val id: Int,
+    private val engine: String?
 ) : PlatformView, DisplayManager.DisplayListener {
     private val cameraView = PreviewView(context).apply {
         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -115,7 +116,7 @@ private class Scanner(
                     analysis.setAnalyzer(worker, ::read)
                     camera.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
                 } catch (_: Exception) {
-                    reportError("Kunde inte starta den bakre kameran.")
+                    reportError("camera")
                 }
             }
         }, main)
@@ -129,8 +130,8 @@ private class Scanner(
     override fun onDisplayAdded(displayId: Int) = Unit
     override fun onDisplayRemoved(displayId: Int) = Unit
 
-    private fun reportError(message: String) {
-        if (!disposed) channel.invokeMethod("failure", mapOf("id" to id, "message" to message))
+    private fun reportError(code: String) {
+        if (!disposed) channel.invokeMethod("failure", mapOf("id" to id, "code" to code))
     }
 
     private fun read(proxy: ImageProxy) {
@@ -138,7 +139,7 @@ private class Scanner(
             val now = SystemClock.elapsedRealtime()
             if (disposed || now - lastTime < 120) return
             lastTime = now
-            val reader = scanner ?: PlateScanner(view.context.assets).also { scanner = it }
+            val reader = scanner ?: PlateScanner.create(view.context.assets, engine).also { scanner = it }
             if (disposed) return
             val toSensor = Matrix()
             val invertible = proxy.imageInfo.sensorToBufferTransformMatrix.invert(toSensor)
@@ -162,9 +163,8 @@ private class Scanner(
                 ))
             }
         } catch (_: Exception) {
-            val message = if (scanner == null) "Kunde inte ladda skyltmodellerna."
-                else "Kunde inte analysera kamerabilden."
-            main.execute { reportError(message) }
+            val code = if (scanner == null) "engine" else "analysis"
+            main.execute { reportError(code) }
         } finally {
             proxy.close()
         }
@@ -177,7 +177,7 @@ private class Scanner(
         displays.unregisterDisplayListener(this)
         analysis.clearAnalyzer()
         provider?.unbind(preview, analysis)
-        // The worker may still be inside an ONNX run when the user pauses.
+        // Let any in-flight recognition finish before closing its models.
         worker.execute { scanner?.close() }
         worker.shutdown()
     }

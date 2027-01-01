@@ -18,34 +18,51 @@ import java.nio.FloatBuffer
 // Bounds are in the original (unrotated) CameraX buffer, even for portrait previews.
 internal data class Plate(val bounds: RectF, val text: String?)
 
-// Owned by the analysis thread. Both networks and their scratch buffers live for
-// the duration of a camera session. No camera pixels leave the device.
-internal class PlateScanner(assets: AssetManager) : AutoCloseable {
+// A camera session owns exactly one scanner. Construction, inference and
+// cleanup all run on the analysis worker, including ML Kit's blocking wait.
+internal interface PlateScanner : AutoCloseable {
+    fun scan(frame: Bitmap, rotation: Int): List<Plate>
+
+    companion object {
+        // IDs match ScannerEngine.name in Flutter. Never silently substitute a
+        // different engine during a comparison.
+        fun create(assets: AssetManager, engine: String?): PlateScanner = when (engine) {
+            "mlKit" -> MlKitScanner()
+            "yoloMlKit" -> YoloScanner(assets) { MlKitScanner() }
+            "yoloFastPlate" -> YoloScanner(assets) { FastPlateOcr(assets) }
+            else -> throw IllegalArgumentException("Unsupported scanner engine")
+        }
+    }
+}
+
+internal interface PlateOcr : AutoCloseable {
+    fun recognize(frame: Bitmap, box: RectF, rotation: Int): String?
+}
+
+private fun loadModel(assets: AssetManager, name: String) = OrtSession.SessionOptions().use { options ->
+    options.setIntraOpNumThreads(2)
+    val model = assets.open("models/$name").use { it.readBytes() }
+    OrtEnvironment.getEnvironment().createSession(model, options)
+}
+
+private class YoloScanner(assets: AssetManager, createOcr: () -> PlateOcr) : PlateScanner {
     private val env = OrtEnvironment.getEnvironment()
     private val filter = Paint(Paint.FILTER_BITMAP_FLAG)
     private val detectorImage = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
-    private val ocrImage = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
     private val pixels = IntArray(AREA)
     private val rgb = FloatArray(AREA * 3)
     private val detectorInput = ByteBuffer.allocateDirect(rgb.size * 4)
         .order(ByteOrder.nativeOrder()).asFloatBuffer()
-    private val ocrInput = ByteBuffer.allocateDirect(WIDTH * HEIGHT * 3).order(ByteOrder.nativeOrder())
 
-    private fun load(assets: AssetManager, name: String) = OrtSession.SessionOptions().use { options ->
-        options.setIntraOpNumThreads(2)
-        val model = assets.open("models/$name").use { it.readBytes() }
-        env.createSession(model, options)
-    }
-
-    private val detector = load(assets, "yolo-v9-t-512-license-plates-end2end.onnx")
+    private val detector = loadModel(assets, "yolo-v9-t-512-license-plates-end2end.onnx")
     private val ocr = try {
-        load(assets, "cct_s_v2_global.onnx")
+        createOcr()
     } catch (e: Exception) {
         detector.close()
         throw e
     }
 
-    fun scan(frame: Bitmap, rotation: Int): List<Plate> {
+    override fun scan(frame: Bitmap, rotation: Int): List<Plate> {
         // Rotate and letterbox in a single draw. Keep the inverse for full-resolution OCR.
         val scale = SIZE.toFloat() / maxOf(frame.width, frame.height)
         val toDetector = Matrix().apply {
@@ -75,7 +92,7 @@ internal class PlateScanner(assets: AssetManager) : AutoCloseable {
                 detections(rows, toBuffer, frame.width.toFloat(), frame.height.toFloat())
             }
         }
-        return boxes.map { recognize(frame, it, rotation) }
+        return boxes.map { Plate(it, ocr.recognize(frame, it, rotation)) }
     }
 
     private fun detections(rows: FloatBuffer, toBuffer: Matrix, width: Float, height: Float): List<RectF> {
@@ -97,7 +114,31 @@ internal class PlateScanner(assets: AssetManager) : AutoCloseable {
         return candidates.sortedByDescending { it.first }.take(4).map { it.second }
     }
 
-    private fun recognize(frame: Bitmap, box: RectF, rotation: Int): Plate {
+    override fun close() {
+        try {
+            ocr.close()
+        } finally {
+            detector.close()
+            detectorImage.recycle()
+        }
+    }
+
+    private companion object {
+        const val SIZE = 512
+        const val AREA = SIZE * SIZE
+        val DETECTOR_SHAPE = longArrayOf(1, 3, SIZE.toLong(), SIZE.toLong())
+    }
+}
+
+private class FastPlateOcr(assets: AssetManager) : PlateOcr {
+    private val env = OrtEnvironment.getEnvironment()
+    private val filter = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val ocrImage = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+    private val pixels = IntArray(WIDTH * HEIGHT)
+    private val ocrInput = ByteBuffer.allocateDirect(WIDTH * HEIGHT * 3).order(ByteOrder.nativeOrder())
+    private val ocr = loadModel(assets, "cct_s_v2_global.onnx")
+
+    override fun recognize(frame: Bitmap, box: RectF, rotation: Int): String? {
         // CCT-S v2 stretches the upright crop to 128x64, interleaved RGB uint8 (NHWC).
         val sideways = rotation == 90 || rotation == 270
         val width = if (sideways) box.height() else box.width()
@@ -130,12 +171,11 @@ internal class PlateScanner(assets: AssetManager) : AutoCloseable {
             ocrInput.put(p.toByte())
         }
         ocrInput.rewind()
-        val text = OnnxTensor.createTensor(env, ocrInput, OCR_SHAPE, OnnxJavaType.UINT8).use { input ->
+        return OnnxTensor.createTensor(env, ocrInput, OCR_SHAPE, OnnxJavaType.UINT8).use { input ->
             ocr.run(mapOf("input" to input), setOf("plate")).use { output ->
                 decode((output[0] as OnnxTensor).floatBuffer)
             }
         }
-        return Plate(box, text)
     }
 
     private fun drawCrop(frame: Bitmap, transform: Matrix) {
@@ -181,20 +221,14 @@ internal class PlateScanner(assets: AssetManager) : AutoCloseable {
     }
 
     override fun close() {
-        try {
-            ocr.close()
-        } finally {
-            detector.close()
-        }
+        ocr.close()
+        ocrImage.recycle()
     }
 
     private companion object {
-        const val SIZE = 512
-        const val AREA = SIZE * SIZE
         const val WIDTH = 128
         const val HEIGHT = 64
         const val ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_"
-        val DETECTOR_SHAPE = longArrayOf(1, 3, SIZE.toLong(), SIZE.toLong())
         val OCR_SHAPE = longArrayOf(1, HEIGHT.toLong(), WIDTH.toLong(), 3)
     }
 }
