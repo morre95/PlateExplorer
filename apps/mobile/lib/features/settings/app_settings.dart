@@ -21,20 +21,14 @@ enum AppLanguage {
 
 // The enabled names are also the IDs accepted by PlateScanner.create on Android.
 enum ScannerEngine {
-  mlKit,
-  yoloMlKit,
   yoloFastPlate,
   yoloPerspective,
   custom,
   customOcr;
 
-  bool get supportsVoting => this == yoloFastPlate || this == yoloPerspective;
-
   bool get available => this != custom && this != customOcr;
 
   String label(AppLocalizations strings) => switch (this) {
-    mlKit => 'Google ML Kit',
-    yoloMlKit => 'YOLO + Google ML Kit',
     yoloFastPlate => 'YOLO + Fast Plate OCR',
     yoloPerspective => strings.perspectiveEngine,
     custom => strings.customModel,
@@ -42,8 +36,6 @@ enum ScannerEngine {
   };
 
   String description(AppLocalizations strings) => switch (this) {
-    mlKit => strings.mlKitDescription,
-    yoloMlKit => strings.yoloMlKitDescription,
     yoloFastPlate => strings.yoloFastDescription,
     yoloPerspective => strings.perspectiveDescription,
     custom || customOcr => strings.unavailable,
@@ -77,8 +69,7 @@ class AppSettings extends ChangeNotifier {
 
   AppLanguage get language => _language;
   ScannerEngine get engine => _engine;
-  ConfirmationMode get confirmation =>
-      _engine.supportsVoting ? _confirmation : ConfirmationMode.consecutive;
+  ConfirmationMode get confirmation => _confirmation;
 
   static Future<AppSettings> load(SharedPreferencesAsync preferences) async {
     Map<String, Object?> values;
@@ -98,7 +89,7 @@ class AppSettings extends ChangeNotifier {
       ),
       ScannerEngine.values.firstWhere(
         (value) => value.available && value.name == values['engine'],
-        orElse: () => ScannerEngine.mlKit,
+        orElse: () => ScannerEngine.yoloFastPlate,
       ),
       ConfirmationMode.values.firstWhere(
         (value) => value.name == values['confirmation'],
@@ -122,7 +113,7 @@ class AppSettings extends ChangeNotifier {
   }
 
   Future<void> setConfirmation(ConfirmationMode mode) async {
-    if (!_engine.supportsVoting || mode == _confirmation) return;
+    if (mode == _confirmation) return;
     _confirmation = mode;
     notifyListeners();
     await _preferences.setString('confirmation', mode.name);

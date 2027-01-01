@@ -26,16 +26,34 @@ Future<void> tap(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  test(
+    'Retired engines use the default and preserve other preferences',
+    () async {
+      final prefs = _Preferences();
+      for (final name in ['mlKit', 'yoloMlKit']) {
+        prefs.values.addAll({
+          'engine': name,
+          'language': 'sv',
+          'confirmation': 'weighted',
+        });
+        final settings = await AppSettings.load(prefs);
+        expect(settings.engine, ScannerEngine.yoloFastPlate);
+        expect(settings.language, AppLanguage.sv);
+        expect(settings.confirmation, ConfirmationMode.weighted);
+      }
+    },
+  );
+
   test('Unknown and disabled engines cannot be selected or restored', () async {
     final prefs = _Preferences();
     for (final name in ['removed', 'custom', 'customOcr']) {
       prefs.values.addAll({'engine': name, 'language': 'unsupported'});
       final settings = await AppSettings.load(prefs);
       expect(settings.language, AppLanguage.system);
-      expect(settings.engine, ScannerEngine.mlKit);
+      expect(settings.engine, ScannerEngine.yoloFastPlate);
       await settings.setEngine(ScannerEngine.custom);
       await settings.setEngine(ScannerEngine.customOcr);
-      expect(settings.engine, ScannerEngine.mlKit);
+      expect(settings.engine, ScannerEngine.yoloFastPlate);
     }
   });
 
@@ -52,31 +70,39 @@ void main() {
       await tester.pumpWidget(PlateExplorer(settings: settings));
       await tester.pumpAndSettle();
       expect(find.text('Starta kameran'), findsOneWidget);
-      expect(find.text('Google ML Kit'), findsOneWidget);
+      expect(find.text('YOLO + Fast Plate OCR'), findsOneWidget);
+      expect(find.text('Tre i rad'), findsOneWidget);
       await tap(tester, find.byTooltip('Inställningar'));
       expect(find.text('Utvecklarinställningar'), findsOneWidget);
       final tiles = tester.widgetList<RadioListTile<ScannerEngine>>(
         find.byType(RadioListTile<ScannerEngine>),
       );
-      expect(tiles.map((tile) => tile.enabled), [
-        true,
-        true,
-        true,
-        true,
-        false,
-        false,
+      expect(tiles.map((tile) => (tile.value, tile.enabled)), [
+        (ScannerEngine.yoloFastPlate, true),
+        (ScannerEngine.yoloPerspective, true),
+        (ScannerEngine.custom, false),
+        (ScannerEngine.customOcr, false),
       ]);
+      expect(find.textContaining('Standardläge'), findsOneWidget);
       expect(find.text('Inte tillgänglig än'), findsNWidgets(2));
       await tap(tester, find.text('Egen tränad modell'));
-      expect(settings.engine, ScannerEngine.mlKit);
-      await tap(tester, find.text('YOLO + Google ML Kit'));
-      expect(settings.engine, ScannerEngine.yoloMlKit);
+      await tap(tester, find.text('Egen tränad modell + egen tränad OCR'));
+      expect(settings.engine, ScannerEngine.yoloFastPlate);
+      await tap(
+        tester,
+        find.textContaining('perspektivkorrigering (experimentellt läge)'),
+      );
+      expect(settings.engine, ScannerEngine.yoloPerspective);
       await tap(tester, find.text('YOLO + Fast Plate OCR'));
       await tester.drag(find.byType(ListView), const Offset(0, 600));
       await tester.pumpAndSettle();
       await tap(tester, find.byType(DropdownButton<AppLanguage>));
       await tap(tester, find.text('English').last);
       expect(find.text('Developer settings'), findsOneWidget);
+      expect(
+        find.textContaining('perspective correction (experimental)'),
+        findsOneWidget,
+      );
       expect(find.text('Not yet available'), findsNWidgets(2));
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -92,36 +118,32 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Weighted voting is opt-in and remembered across compatible engines',
-    (tester) async {
-      final prefs = _Preferences();
-      prefs.values['confirmation'] = 'unknown';
-      final settings = await AppSettings.load(prefs);
-      expect(settings.confirmation, ConfirmationMode.consecutive);
-      await tester.pumpWidget(PlateExplorer(settings: settings));
-      await tester.pumpAndSettle();
-      await tap(tester, find.byTooltip('Settings'));
-      await tester.drag(find.byType(ListView), const Offset(0, -600));
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('Confidence-weighted voting'));
-      expect(settings.confirmation, ConfirmationMode.consecutive);
-      await tap(tester, find.textContaining('with perspective correction'));
-      expect(settings.engine, ScannerEngine.yoloPerspective);
-      await tap(tester, find.text('Confidence-weighted voting'));
-      expect(settings.confirmation, ConfirmationMode.weighted);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('Confidence-weighted voting'), findsOneWidget);
-      final saved = await AppSettings.load(prefs);
-      expect(saved.engine, ScannerEngine.yoloPerspective);
-      expect(saved.confirmation, ConfirmationMode.weighted);
-      await saved.setEngine(ScannerEngine.yoloMlKit);
-      expect(saved.confirmation, ConfirmationMode.consecutive);
-      await saved.setEngine(ScannerEngine.yoloFastPlate);
-      expect(saved.confirmation, ConfirmationMode.weighted);
-    },
-  );
+  testWidgets('Weighted voting is opt-in and remembered across both engines', (
+    tester,
+  ) async {
+    final prefs = _Preferences();
+    prefs.values['confirmation'] = 'unknown';
+    final settings = await AppSettings.load(prefs);
+    expect(settings.confirmation, ConfirmationMode.consecutive);
+    await tester.pumpWidget(PlateExplorer(settings: settings));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Settings'));
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Confidence-weighted voting'));
+    expect(settings.confirmation, ConfirmationMode.weighted);
+    await tap(tester, find.textContaining('with perspective correction'));
+    expect(settings.engine, ScannerEngine.yoloPerspective);
+    expect(settings.confirmation, ConfirmationMode.weighted);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Confidence-weighted voting'), findsOneWidget);
+    final saved = await AppSettings.load(prefs);
+    expect(saved.engine, ScannerEngine.yoloPerspective);
+    expect(saved.confirmation, ConfirmationMode.weighted);
+    await saved.setEngine(ScannerEngine.yoloFastPlate);
+    expect(saved.confirmation, ConfirmationMode.weighted);
+  });
 
   testWidgets(
     'Permission errors follow language changes, with English fallback',
@@ -199,17 +221,17 @@ void main() {
       await tester.pumpWidget(PlateExplorer(settings: settings));
       await tester.pumpAndSettle();
       await tap(tester, find.text('Start camera'));
-      expect(sessions.values, ['mlKit']);
+      expect(sessions.values, ['yoloFastPlate']);
       final first = sessions.keys.single;
       await event('frame', first, 100);
       await event('frame', first, 200);
       expect(find.text('Checking plate · 2/3'), findsOneWidget);
       await tap(tester, find.byTooltip('Settings'));
       expect(find.byType(AndroidView, skipOffstage: false), findsNothing);
-      await tap(tester, find.text('YOLO + Google ML Kit'));
+      await tap(tester, find.textContaining('with perspective correction'));
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(sessions.values, ['mlKit', 'yoloMlKit']);
+      expect(sessions.values, ['yoloFastPlate', 'yoloPerspective']);
       final second = sessions.keys.last;
       await event('frame', first, 300);
       await event('frame', second, 400);
@@ -217,9 +239,8 @@ void main() {
       await event('frame', second, 500);
       await event('frame', second, 600);
       expect(find.text('ABC 123'), findsOneWidget);
-      expect(prefs.values, {'engine': 'yoloMlKit'});
+      expect(prefs.values, {'engine': 'yoloPerspective'});
       await tap(tester, find.byTooltip('Settings'));
-      await tap(tester, find.textContaining('with perspective correction'));
       await tester.drag(find.byType(ListView), const Offset(0, -600));
       await tester.pumpAndSettle();
       await tap(tester, find.text('Confidence-weighted voting'));
@@ -240,11 +261,11 @@ void main() {
       expect(find.text('ABC 123'), findsOneWidget);
       expect(find.text('Confirmed by character voting'), findsOneWidget);
       await tap(tester, find.byTooltip('Settings'));
-      await tester.drag(find.byType(ListView), const Offset(0, -600));
-      await tester.pumpAndSettle();
-      await tap(tester, find.text('Three in a row'));
+      await tap(tester, find.text('YOLO + Fast Plate OCR'));
       await tester.pageBack();
       await tester.pumpAndSettle();
+      expect(sessions[sessions.keys.last], 'yoloFastPlate');
+      expect(settings.confirmation, ConfirmationMode.weighted);
       expect(find.text('ABC 123'), findsNothing);
       await event('failure', sessions.keys.last, 1300);
       expect(

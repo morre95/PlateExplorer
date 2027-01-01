@@ -9,12 +9,13 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlateScannerTest {
     private val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
-    private val engines = listOf("mlKit", "yoloMlKit", "yoloFastPlate", "yoloPerspective")
+    private val engines = listOf("yoloFastPlate", "yoloPerspective")
 
     @Test
     fun perspectiveReadsSlantedPlateAndReportsCorners() {
@@ -65,17 +66,12 @@ class PlateScannerTest {
     }
 
     @Test
-    fun onlyFullFrameMlKitReadsPlainPlateText() {
+    fun plainTextWithoutAPlateIsIgnored() {
         for (engine in engines) PlateScanner.create(assets, engine).use { scanner ->
             val frame = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
             frame.eraseColor(Color.WHITE)
             Canvas(frame).drawText("ABC 123", 400f, 350f, Paint().apply { textSize = 72f })
-            val results = scanner.scan(frame, 0)
-            if (engine == "mlKit") {
-                assertEquals("ABC123", results.single().text)
-            } else {
-                assertTrue(engine, results.isEmpty())
-            }
+            assertTrue(engine, scanner.scan(frame, 0).isEmpty())
         }
     }
 
@@ -90,18 +86,12 @@ class PlateScannerTest {
         }
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun unavailableEngineCannotStart() {
-        PlateScanner.create(assets, "custom")
-    }
-
     @Test
-    fun mlKitHandlesSmallCropsAtImageEdges() {
-        val frame = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888)
-        frame.eraseColor(Color.GRAY)
-        MlKitScanner().use { scanner ->
-            assertEquals(null, scanner.recognize(frame, RectF(0f, 0f, 60f, 12f), 0))
-            assertEquals(null, scanner.recognize(frame, RectF(306f, 120f, 320f, 180f), 90))
+    fun unavailableEnginesCannotStart() {
+        for (engine in listOf("custom", "customOcr", "mlKit", "yoloMlKit")) {
+            assertThrows(engine, IllegalArgumentException::class.java) {
+                PlateScanner.create(assets, engine).close()
+            }
         }
     }
 
@@ -129,28 +119,21 @@ class PlateScannerTest {
         assertEquals(sample, 1, results.size)
         val plate = results.single()
         assertEquals("$sample, rejection=${plate.rejection}", number.replace(" ", ""), plate.text)
-        if (engine == "yoloFastPlate" || engine == "yoloPerspective") {
-            assertEquals(6, plate.scores.size)
-            assertTrue(plate.scores.all { it in 0f..1f })
+        assertEquals(6, plate.scores.size)
+        assertTrue(plate.scores.all { it in 0f..1f })
+        if (engine == "yoloPerspective") {
+            assertEquals(8, plate.corners?.size)
+        } else {
+            assertEquals(null, plate.corners)
         }
-        if (engine == "yoloPerspective") assertEquals(8, plate.corners?.size)
         val box = plate.bounds
         val overlap = RectF(box)
         assertTrue(sample, overlap.intersect(expected))
         val intersection = overlap.width() * overlap.height()
         val area = expected.width() * expected.height()
         val union = box.width() * box.height() + area - intersection
-        if (engine == "mlKit") {
-            // ML Kit draws the text line, which is smaller than the plate.
-            assertTrue(sample, expected.contains(box.centerX(), box.centerY()))
-            assertTrue(sample, intersection / union > 0.4f)
-        } else if (engine == "yoloMlKit") {
-            assertTrue("Plate clipped at $sample", intersection / area > 0.95f)
-            assertTrue("YOLO box at $sample: $box", intersection / union > 0.5f)
-        } else {
-            assertTrue("Plate clipped at $sample", intersection / area > 0.95f)
-            assertTrue("Box at $sample: $box vs $expected", intersection / union > 0.75f)
-        }
+        assertTrue("Plate clipped at $sample", intersection / area > 0.95f)
+        assertTrue("Box at $sample: $box vs $expected", intersection / union > 0.75f)
     }
 
     // Render a fictitious EU-style plate in memory. No permission or camera input required.

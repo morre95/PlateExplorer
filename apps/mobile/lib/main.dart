@@ -237,12 +237,11 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
                           widget.settings.engine.label(strings),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
-                        if (widget.settings.engine.supportsVoting)
-                          Text(
-                            widget.settings.confirmation.label(strings),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: mint),
-                          ),
+                        Text(
+                          widget.settings.confirmation.label(strings),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: mint),
+                        ),
                       ],
                     ),
                   ),

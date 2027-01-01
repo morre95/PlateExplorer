@@ -26,7 +26,7 @@ internal data class Plate(
 )
 
 // A camera session owns exactly one scanner. Construction, inference and
-// cleanup all run on the analysis worker, including ML Kit's blocking wait.
+// cleanup all run on the analysis worker.
 internal interface PlateScanner : AutoCloseable {
     fun scan(frame: Bitmap, rotation: Int): List<Plate>
 
@@ -34,8 +34,6 @@ internal interface PlateScanner : AutoCloseable {
         // IDs match ScannerEngine.name in Flutter. Never silently substitute a
         // different engine during a comparison.
         fun create(assets: AssetManager, engine: String?): PlateScanner = when (engine) {
-            "mlKit" -> MlKitScanner()
-            "yoloMlKit" -> YoloScanner(assets) { MlKitScanner() }
             "yoloFastPlate" -> YoloScanner(assets) { FastPlateOcr(assets) }
             "yoloPerspective" -> YoloScanner(assets) { FastPlateOcr(assets, rectify = true) }
             else -> throw IllegalArgumentException("Unsupported scanner engine")

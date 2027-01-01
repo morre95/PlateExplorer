@@ -103,16 +103,8 @@ class SettingsPage extends StatelessWidget {
                     for (final mode in ConfirmationMode.values)
                       RadioListTile<ConfirmationMode>(
                         value: mode,
-                        enabled:
-                            mode == ConfirmationMode.consecutive ||
-                            settings.engine.supportsVoting,
                         title: Text(mode.label(strings)),
-                        subtitle: Text(
-                          mode == ConfirmationMode.weighted &&
-                                  !settings.engine.supportsVoting
-                              ? strings.requiresFastPlate
-                              : mode.description(strings),
-                        ),
+                        subtitle: Text(mode.description(strings)),
                       ),
                   ],
                 ),

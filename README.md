@@ -1,35 +1,35 @@
 # PlateExplorer
 
 En Android-prototyp för lokal avläsning av svenska registreringsnummer.
-Tryck på **Starta kameran** för att börja. En grön ram markerar en möjlig skylt
-eller textrad. Bilder och registreringsnummer sparas inte på disk och skickas
+Tryck på **Starta kameran** för att börja. En grön ram markerar en möjlig skylt.
+Bilder och registreringsnummer sparas inte på disk och skickas
 inte till någon server.
 
 ## Språk och skyltmotor
 
 Öppna kugghjulet för att välja **Systemspråk**, **Svenska** eller **English**.
 Appen följer telefonens språk från början och använder engelska som reserv.
-Språkvalet påverkar gränssnittet. Alla motorer läser svenska standardnummer.
+Språkvalet påverkar gränssnittet. Båda lägena läser svenska standardnummer.
 
 Under **Inställningar → Utvecklarinställningar → Skyltmotor** finns följande val.
 
-| Motor | Vad den gröna ramen visar |
+| Motor | Funktion |
 | --- | --- |
-| Google ML Kit (förval) | En textrad som liknar ett registreringsnummer, var som helst i bilden. Även tryckt text kan ge träff. |
-| YOLO + Google ML Kit | En skylt som YOLO hittar. ML Kit läser utsnittet. |
-| YOLO + Fast Plate OCR | En skylt som YOLO hittar. Fast Plate OCR läser utsnittet och kan beskära bort hållaren. |
-| YOLO + Fast Plate OCR med perspektivkorrigering | Konturen av en skylt efter att fyra hörn hittats. Bilden rätas upp och kvalitetskontrolleras före OCR. Orange ram visar att hörnen eller bildkvaliteten inte räckte. |
+| **YOLO + Fast Plate OCR** (förval) | YOLO hittar skylten. Fast Plate OCR läser utsnittet utan perspektivkorrigering och kan beskära bort hållaren. |
+| YOLO + Fast Plate OCR med perspektivkorrigering (experimentellt läge) | Appen försöker hitta fyra hörn, räta upp skylten och kontrollera bildkvaliteten före OCR. Orange ram betyder att utsnittet avvisades. |
+| Egen tränad modell | Avstängd tills en egen modell för att hitta skyltar finns. |
+| Egen tränad modell + egen tränad OCR | Avstängd tills båda egna modellerna finns. |
 
-Båda alternativen för egentränade modeller är avstängda tills modellerna är
-klara. Appen kommer ihåg språk, motor och bekräftelseläge lokalt. En aktiv kamera pausas i
+Appen kommer ihåg språk, motor och bekräftelseläge lokalt. Om en tidigare vald
+motor har tagits bort används förvalet. En aktiv kamera pausas i
 inställningarna och startar igen när du går tillbaka. Byte av motor eller
 bekräftelseläge rensar den senaste bekräftelsen. Aktiva val visas under appnamnet.
 
-## Jämför perspektivkorrigering och teckenröstning
+## Jämför bekräftelselägen
 
-1. Välj **YOLO + Fast Plate OCR** och **Tre i rad** som referens. Rikta kameran mot samma stillastående skylt framifrån och snett från sidan.
-2. Byt bara motor till **YOLO + Fast Plate OCR med perspektivkorrigering**. Jämför ramens läge, felavläsningar och tid till bekräftelse. Hörnen beräknas från kanterna i YOLO-utsnittet. Ljusa bakgrunder, skymda kanter och reflexer kan störa beräkningen.
-3. Välj **Viktad teckenröstning** under **Bekräftelse** och prova båda motorerna igen. Jämför särskilt om enstaka läsfel bryter avläsningen. Båda ML Kit-lägena använder alltid **Tre i rad**. Ditt val av röstning finns kvar när du återgår till Fast Plate OCR.
+1. Börja med **YOLO + Fast Plate OCR** och **Tre i rad**. Rikta kameran mot en stillastående skylt framifrån och snett från sidan.
+2. Byt till **Viktad teckenröstning** under **Bekräftelse** och upprepa från samma avstånd och vinklar. Jämför tid till bekräftelse, missar och felavläsningar.
+3. Båda metoderna fungerar även i det experimentella perspektivläget. Ljusa bakgrunder, skymda kanter och reflexer kan göra att läget avvisar en skylt som standardläget läser.
 
 ## Kör på telefon
 
@@ -37,8 +37,7 @@ Använd Flutter 3.50.3, Android SDK och en Android-telefon med USB-felsökning.
 Första bygget kräver nätåtkomst till pub.dev, Google Maven, Maven Central,
 Gradle och GitHub Releases. Gradle hämtar två ONNX-filer på sammanlagt cirka
 13 MB, verifierar SHA-256 och paketerar dem i APK:n. Efter `flutter clean`
-hämtas filerna på nytt. Även [ML Kits latinska textmodell](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)
-ingår i APK:n. Alla fyra motorer fungerar offline.
+hämtas filerna på nytt. Båda lägena fungerar offline.
 
 ```sh
 cd apps/mobile
@@ -59,9 +58,8 @@ flutter run -d ENHETS_ID
 ## Så fungerar avläsningen
 
 - CameraX använder den bakre kameran. En bakgrundstråd analyserar högst cirka åtta bilder per sekund. Förhandsvisningen körs separat.
-- Google ML Kit läser hela bilden i standardläget. Appen filtrerar bort ovidkommande textrader och tar bort extra mellanslag inom varje rad.
-- I YOLO-lägena kör ONNX Runtime [YOLOv9-t 512](https://github.com/ankandrew/open-image-models/releases/tag/assets). Bilden roteras och skalas med bibehållna proportioner. Detektorns rutor räknas tillbaka till originalbildens koordinater.
-- ML Kit eller [FastPlateOCR CCT-S v2 Global](https://github.com/ankandrew/fast-plate-ocr/releases/tag/arg-plates) läser upp till fyra av de säkraste utsnitten från originalbilden. Android skickar text, position, eventuella teckenpoäng, status, vy-id och tid till Flutter. Bilderna stannar i Androids arbetsminne.
+- ONNX Runtime kör [YOLOv9-t 512](https://github.com/ankandrew/open-image-models/releases/tag/assets). Bilden roteras och skalas med bibehållna proportioner. Detektorns rutor räknas tillbaka till originalbildens koordinater.
+- [FastPlateOCR CCT-S v2 Global](https://github.com/ankandrew/fast-plate-ocr/releases/tag/arg-plates) läser upp till fyra av de säkraste utsnitten från originalbilden. Android skickar text, position, eventuella teckenpoäng, status, vy-id och tid till Flutter. Bilderna stannar i Androids arbetsminne.
 - **Tre i rad** kräver samma giltiga svenska nummer tre gånger i följd med högst 750 ms mellan träffarna.
 - **Viktad teckenröstning** kopplar ihop överlappande ramar för varje skylt. Varje position behöver minst tre träffar i de senaste fem bilderna inom 1,2 sekunder. Tecken med poäng under 0,5 avstår. Vinnaren behöver minst 60 % av vikten och minst 0,7 i snitt. Det sammanvägda numret måste klara det svenska formatfiltret. Räknaren visar hur långt den minst säkra positionen har kommit.
 - Inget fordonsregister används. Appen identifierar inte land eller personliga skyltar.
@@ -73,7 +71,7 @@ Från `apps/mobile` finns skannervyn i `lib/main.dart`, inställningarna i
 Ändra översättningar i `lib/l10n/app_*.arb` och kör `flutter gen-l10n`. I Android-paketet
 `com.plateexplorer.plate_explorer` hanterar `MainActivity.kt` CameraX och
 ramen i förhandsvisningen. `PlateScanner.kt` väljer motor och kör ONNX-modellerna.
-`PlateRectifier.kt` hittar hörnen. `MlKitScanner.kt` läser helbilder och utsnitt.
+`PlateRectifier.kt` hittar hörnen i det experimentella läget.
 
 ```sh
 flutter analyze
@@ -85,7 +83,7 @@ cd android
 ```
 
 Dart- och widgettesterna täcker format, tidsföljder, språk och motorbyten.
-Android-testerna kör de fyra motorerna på syntetiska skyltar i tre storlekar och fyra rotationer, en
+Android-testerna kör båda lägena på syntetiska skyltar i tre storlekar och fyra rotationer, en
 tom bild och vanlig text. Perspektivläget testas också med en sned skylt. Kamerans fokus och ramens placering i den levande
 förhandsvisningen behöver kontrolleras på telefon.
 
