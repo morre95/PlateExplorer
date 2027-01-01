@@ -60,22 +60,25 @@ class AppSettings extends ChangeNotifier {
     this._language,
     this._engine,
     this._confirmation,
+    this._extended,
   );
 
   final SharedPreferencesAsync _preferences;
   AppLanguage _language;
   ScannerEngine _engine;
   ConfirmationMode _confirmation;
+  bool _extended;
 
   AppLanguage get language => _language;
   ScannerEngine get engine => _engine;
   ConfirmationMode get confirmation => _confirmation;
+  bool get extended => _extended;
 
   static Future<AppSettings> load(SharedPreferencesAsync preferences) async {
     Map<String, Object?> values;
     try {
       values = await preferences.getAll(
-        allowList: {'language', 'engine', 'confirmation'},
+        allowList: {'language', 'engine', 'confirmation', 'extendedPlates'},
       );
     } on Exception {
       // The scanner can still run with defaults if storage is unavailable.
@@ -95,6 +98,7 @@ class AppSettings extends ChangeNotifier {
         (value) => value.name == values['confirmation'],
         orElse: () => ConfirmationMode.consecutive,
       ),
+      values['extendedPlates'] == true,
     );
   }
 
@@ -117,5 +121,12 @@ class AppSettings extends ChangeNotifier {
     _confirmation = mode;
     notifyListeners();
     await _preferences.setString('confirmation', mode.name);
+  }
+
+  Future<void> setExtended(bool value) async {
+    if (_extended == value) return;
+    _extended = value;
+    notifyListeners();
+    await _preferences.setBool('extendedPlates', value);
   }
 }

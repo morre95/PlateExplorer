@@ -9,7 +9,14 @@ inte till någon server.
 
 Öppna kugghjulet för att välja **Systemspråk**, **Svenska** eller **English**.
 Appen följer telefonens språk från början och använder engelska som reserv.
-Språkvalet påverkar gränssnittet. Båda lägena läser svenska standardnummer.
+Språkvalet påverkar bara gränssnittet. Förvalet läser svenska standardnummer.
+
+Slå på **Inställningar → Fler skyltformat** för att även läsa personliga skyltar
+som TECKEN och 7TECKEN samt norska nummer som EK 76832. Det bredare filtret
+kan ge fler felträffar. Det fungerar med båda motorerna och bekräftelselägena.
+OCR-modellen läser A–Z och 0–9. Den återger inte mellanslag, bindestreck eller
+Å, Ä och Ö. Appen bestämmer inte land eller skylttyp. Finska KLM-387 visas
+därför som KLM 387 även med standardfiltret.
 
 Under **Inställningar → Utvecklarinställningar → Skyltmotor** finns följande val.
 
@@ -20,12 +27,23 @@ Under **Inställningar → Utvecklarinställningar → Skyltmotor** finns följa
 | Egen tränad modell | Avstängd tills en egen modell för att hitta skyltar finns. |
 | Egen tränad modell + egen tränad OCR | Avstängd tills båda egna modellerna finns. |
 
-Appen kommer ihåg språk, motor och bekräftelseläge lokalt. Om en tidigare vald
+Appen kommer ihåg språk, motor, formatfilter och bekräftelseläge lokalt. Om en tidigare vald
 motor har tagits bort används förvalet. En aktiv kamera pausas i
-inställningarna och startar igen när du går tillbaka. Byte av motor eller
+inställningarna och startar igen när du går tillbaka. Byte av motor, formatfilter eller
 bekräftelseläge rensar den senaste bekräftelsen. Aktiva val visas under appnamnet.
 
 ## Jämför bekräftelselägen
+
+Öppna [bildspelet](testbilder/index.html) i en webbläsare på en annan skärm.
+Tryck på **F** för helskärm och bläddra med piltangenterna. **Esc** visar
+kontrollerna igen. **Visa facit** visar resultatet för en bild.
+
+- Bild 7–10, 15 och 16 har personliga skyltar. Jämför med **Fler skyltformat** av och på.
+- Bild 21 och 23 har ett litet M som kan hamna mitt i OCR-texten. Appen tar bort det om utsnittet är grönt, nästan kvadratiskt och resterande tecken ger ett svenskt standardnummer. Jämför med 22 och 24.
+- Bild 25 och 26 är finska. Bild 27 och 28 är norska och kräver **Fler skyltformat**.
+
+[Facit](testbilder/facit.csv) visar rå OCR och simulerad bekräftelse med
+samma läsning tre gånger. Bilderna ingår enbart i Androids testpaket.
 
 1. Börja med **YOLO + Fast Plate OCR** och **Tre i rad**. Rikta kameran mot en stillastående skylt framifrån och snett från sidan.
 2. Byt till **Viktad teckenröstning** under **Bekräftelse** och upprepa från samma avstånd och vinklar. Jämför tid till bekräftelse, missar och felavläsningar.
@@ -60,9 +78,9 @@ flutter run -d ENHETS_ID
 - CameraX använder den bakre kameran. En bakgrundstråd analyserar högst cirka åtta bilder per sekund. Förhandsvisningen körs separat.
 - ONNX Runtime kör [YOLOv9-t 512](https://github.com/ankandrew/open-image-models/releases/tag/assets). Bilden roteras och skalas med bibehållna proportioner. Detektorns rutor räknas tillbaka till originalbildens koordinater.
 - [FastPlateOCR CCT-S v2 Global](https://github.com/ankandrew/fast-plate-ocr/releases/tag/arg-plates) läser upp till fyra av de säkraste utsnitten från originalbilden. Android skickar text, position, eventuella teckenpoäng, status, vy-id och tid till Flutter. Bilderna stannar i Androids arbetsminne.
-- **Tre i rad** kräver samma giltiga svenska nummer tre gånger i följd med högst 750 ms mellan träffarna.
-- **Viktad teckenröstning** kopplar ihop överlappande ramar för varje skylt. Varje position behöver minst tre träffar i de senaste fem bilderna inom 1,2 sekunder. Tecken med poäng under 0,5 avstår. Vinnaren behöver minst 60 % av vikten och minst 0,7 i snitt. Det sammanvägda numret måste klara det svenska formatfiltret. Räknaren visar hur långt den minst säkra positionen har kommit.
-- Inget fordonsregister används. Appen identifierar inte land eller personliga skyltar.
+- **Tre i rad** kräver samma godkända nummer tre gånger i följd med högst 750 ms mellan träffarna.
+- **Viktad teckenröstning** kopplar ihop överlappande ramar för varje skylt. Bara avläsningar med samma antal tecken får rösta ihop. Varje position behöver minst tre träffar i de senaste fem bilderna inom 1,2 sekunder. Tecken med poäng under 0,5 avstår. Vinnaren behöver minst 60 % av vikten och minst 0,7 i snitt. Det sammanvägda numret måste klara det valda formatfiltret. Räknaren visar hur långt den minst säkra positionen har kommit.
+- Inget fordonsregister används. Ett bekräftat nummer innebär att avläsningarna stämmer överens.
 
 ## Kod och tester
 

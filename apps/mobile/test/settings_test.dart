@@ -14,6 +14,9 @@ class _Preferences extends Fake implements SharedPreferencesAsync {
 
   @override
   Future<void> setString(String key, String value) async => values[key] = value;
+
+  @override
+  Future<void> setBool(String key, bool value) async => values[key] = value;
 }
 
 const camera = MethodChannel('plate_explorer/camera');
@@ -204,7 +207,7 @@ void main() {
               {
                 'text': text,
                 'box': [40.0, 60.0, 200.0, 40.0],
-                'scores': List.filled(6, 0.95),
+                'scores': List.filled(text.length, 0.95),
               },
           ],
           'detected': true,
@@ -267,7 +270,22 @@ void main() {
       expect(sessions[sessions.keys.last], 'yoloFastPlate');
       expect(settings.confirmation, ConfirmationMode.weighted);
       expect(find.text('ABC 123'), findsNothing);
-      await event('failure', sessions.keys.last, 1300);
+      expect(settings.extended, isFalse);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, find.text('More plate formats'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect((await AppSettings.load(prefs)).extended, isTrue);
+      for (final ms in [1300, 1400, 1500]) {
+        await event('frame', sessions.keys.last, ms, text: '7TECKEN');
+      }
+      expect(find.text('7TECKEN'), findsOneWidget);
+      await tap(tester, find.byTooltip('Settings'));
+      await tap(tester, find.text('More plate formats'));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('7TECKEN'), findsNothing);
+      await event('failure', sessions.keys.last, 1600);
       expect(
         find.text('Could not load the plate recognition engine.'),
         findsOneWidget,

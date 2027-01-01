@@ -25,22 +25,41 @@ class PlateObservation {
   final List<double> scores;
 
   bool get canVote =>
-      text?.length == 6 && !text!.contains('_') && scores.length == 6;
+      text != null &&
+      scores.length == text!.length &&
+      PlateReader._ocrText.hasMatch(text!);
 }
 
-/// Standard Swedish plate syntax only. A matching string does not prove origin.
+/// A matching string does not prove a plate's type or country of origin.
 class PlateReader {
-  PlateReader({this.mode = ConfirmationMode.consecutive});
+  PlateReader({
+    this.mode = ConfirmationMode.consecutive,
+    this.extended = false,
+  });
 
   final ConfirmationMode mode;
+  final bool extended;
   static final _pattern = RegExp(
     r'^([A-HJ-PR-UW-Z]{3})[\s-]*([0-9]{2}[0-9A-HJ-NPR-UW-Z])$',
   );
+  static final _ocrText = RegExp(r'^[A-Z0-9]{2,7}$');
+  static final _norwegian = RegExp(r'^([A-Z]{2})([0-9]{5})$');
+  static final _reserved = RegExp(
+    r'^(?:[A-Z]{3}[0-9]{2}[A-Z0-9]|[A-Z]{2}[0-9]{3}[A-Z])$',
+  );
 
-  static String? parse(String line) {
-    final match = _pattern.firstMatch(line.trim().toUpperCase());
-    if (match == null) return null;
-    return '${match[1]!} ${match[2]!}';
+  static String? parse(String line, {bool extended = false}) {
+    final text = line.trim().toUpperCase();
+    final match = _pattern.firstMatch(text);
+    if (match != null) return '${match[1]!} ${match[2]!}';
+    // Keep invalid standard numbers (e.g. ABC12O) and diplomatic formats
+    // out of the personal-plate fallback. The OCR emits no separators.
+    if (!extended || !_ocrText.hasMatch(text) || _reserved.hasMatch(text)) {
+      return null;
+    }
+    final norwegian = _norwegian.firstMatch(text);
+    if (norwegian != null) return '${norwegian[1]!} ${norwegian[2]!}';
+    return text;
   }
 
   static const requiredHits = 3;
@@ -58,7 +77,10 @@ class PlateReader {
     if (_previous != null && ms <= _previous!) return [];
     if (_previous != null && ms - _previous! > _maxGapMs) _hits.clear();
     _previous = ms;
-    final seen = lines.map(parse).whereType<String>().toSet();
+    final seen = lines
+        .map((line) => parse(line, extended: extended))
+        .whereType<String>()
+        .toSet();
     _hits.removeWhere((plate, _) => !seen.contains(plate));
     final confirmed = <String>[];
     for (final plate in seen) {
@@ -108,7 +130,7 @@ class PlateReader {
     final confirmed = <String>{};
     _trackedProgress = 0;
     for (final (index, observation) in observations.indexed) {
-      final track = matches[index] ?? _Track(observation.bounds, ms);
+      final track = matches[index] ?? _Track(observation.bounds, ms, extended);
       if (!matches.containsKey(index)) _tracks.add(track);
       track.bounds = observation.bounds;
       track.lastSeen = ms;
@@ -125,8 +147,9 @@ class PlateReader {
 }
 
 class _Track {
-  _Track(this.bounds, this.lastSeen);
+  _Track(this.bounds, this.lastSeen, this.extended);
 
+  final bool extended;
   Rectangle<double> bounds;
   int lastSeen;
   String? confirmed;
@@ -144,7 +167,11 @@ class _Track {
 
   ({int hits, String? number}) record(PlateObservation? plate, int ms) {
     // Every analyzed frame occupies one slot, including missed detections.
-    if (plate?.canVote != true) plate = null;
+    if (plate == null ||
+        !plate.canVote ||
+        (!extended && plate.scores.length != 6)) {
+      plate = null;
+    }
     _votes.add((plate: plate, ms: ms));
     if (_votes.length > 5) _votes.removeAt(0);
     _votes.removeWhere((vote) => ms - vote.ms > 1200);
@@ -152,13 +179,15 @@ class _Track {
 
     final text = StringBuffer();
     var hits = PlateReader.requiredHits;
-    for (var index = 0; index < 6; index++) {
+    final length = plate.scores.length;
+    for (var index = 0; index < length; index++) {
       final weights = <String, double>{};
       final counts = <String, int>{};
       var total = 0.0;
       for (final vote in _votes) {
         final sample = vote.plate;
-        if (sample == null) continue;
+        // A missing character can shift every subsequent position.
+        if (sample == null || sample.scores.length != length) continue;
         final score = sample.scores[index];
         if (!score.isFinite || score < 0.5 || score > 1) continue;
         final character = sample.text![index];
@@ -179,7 +208,7 @@ class _Track {
       text.write(winner.key);
     }
     if (hits < PlateReader.requiredHits) return (hits: hits, number: null);
-    final number = PlateReader.parse(text.toString());
+    final number = PlateReader.parse(text.toString(), extended: extended);
     return (hits: number == null ? 0 : hits, number: number);
   }
 }

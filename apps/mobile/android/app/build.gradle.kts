@@ -46,6 +46,8 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
     sourceSets.getByName("main").assets.srcDir(modelAssets.get().asFile)
+    // The test photos belong only to the instrumentation APK.
+    sourceSets.getByName("androidTest").assets.srcDir("../../../../testbilder/bilder")
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

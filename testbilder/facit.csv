@@ -1,25 +1,29 @@
-﻿Bild;Variant;Skylttext utan sidomärkning;Märkning;Giltighetsdatum på skylt;Fordon;Fälg;Förväntat standardnummer;OCR på JPG;Tre i rad, simulerat;Kommentar
-SE-01.jpg;Standard;MLB803;;;Blå kombi;Silverfärgade femekrade fälgar;MLB 803;MLB803;MLB 803;
-SE-02.jpg;Standard;MLB36U;;;Röd sportbil;Guldfärgade kryssekrade fälgar;MLB 36U;MLB36U;MLB 36U;
-SE-03.jpg;USA-format;MLB803;;;Grön roadster;Kromade trådekerfälgar;MLB 803;MLB803;MLB 803;
-SE-04.jpg;USA-format;MLB36U;;;Gul taxi;Mörka sportfälgar;MLB 36U;MLB36U;MLB 36U;
-SE-05.jpg;MC / moped klass 1;MLB803;;;Beige terrängbil;Ljusa stålfälgar med runda hål;MLB 803;MLB803;MLB 803;
-SE-06.jpg;MC / moped klass 1;MLB36U;;;Beige terrängbil;Ljusa stålfälgar med runda hål;MLB 36U;MLB36U;MLB 36U;
-SE-07.jpg;Personlig;7TECKEN;;;Vit crossover;Tvåfärgade aerofälgar;Inget;7TECKEN;Ingen bekräftelse;Personlig skylt utanför standardformatet
-SE-08.jpg;Personlig · liten;TECKEN;;;Grön roadster;Kromade trådekerfälgar;Inget;TECKEN;Ingen bekräftelse;Personlig skylt utanför standardformatet
-SE-09.jpg;Personlig · tvåradig;TECKEN;;;Beige terrängbil;Ljusa stålfälgar med runda hål;Inget;TECKEN;Ingen bekräftelse;Personlig skylt utanför standardformatet
-SE-10.jpg;Personlig · utan EU-märke;TECKEN;;;Blå kombi;Silverfärgade femekrade fälgar;Inget;TECKEN;Ingen bekräftelse;Personlig skylt utanför standardformatet
-SE-11.jpg;Taxi;MLB803;;;Svart taxi;Silverfärgade multiekerfälgar;MLB 803;MLB803;MLB 803;
-SE-12.jpg;Taxi;MLB36U;;;Vit crossover;Tvåfärgade aerofälgar;MLB 36U;MLB36U;MLB 36U;
-SE-13.jpg;Taxi · liten;MLB803;;;Gul taxi;Mörka sportfälgar;MLB 803;MLB803;MLB 803;
-SE-14.jpg;Taxi · liten;MLB36U;;;Grön roadster;Kromade trådekerfälgar;MLB 36U;MLB36U;MLB 36U;
-SE-15.jpg;Taxi · personlig;7TECKEN;;;Svart taxi;Silverfärgade multiekerfälgar;Inget;7TECKEN;Ingen bekräftelse;Personlig skylt utanför standardformatet
-SE-16.jpg;Taxi · personlig liten;TECKEN;;;Gul taxi;Mörka sportfälgar;Inget;TECKEN;Ingen bekräftelse;Personlig skylt utanför standardformatet
-SE-17.jpg;Saluvagn · B;MLB803;B;;Röd sportbil;Guldfärgade kryssekrade fälgar;MLB 803;MLB803;MLB 803;
-SE-18.jpg;Saluvagn · B;MLB36U;B;;Blå kombi;Silverfärgade femekrade fälgar;MLB 36U;MLB36U;MLB 36U;
-SE-19.jpg;Saluvagn · B med datum;MLB803;B;2016-06-20;Vit crossover;Tvåfärgade aerofälgar;MLB 803;MLB803;MLB 803;
-SE-20.jpg;Saluvagn · B med datum;MLB36U;B;2019-01-31;Röd sportbil;Guldfärgade kryssekrade fälgar;MLB 36U;MLB36U;MLB 36U;
-SE-21.jpg;Saluvagn · M;MLB880;M;;Beige terrängbil;Ljusa stålfälgar med runda hål;MLB 880;MLBM880;Ingen bekräftelse;OCR tog med det lilla M som står bredvid numret
-SE-22.jpg;Saluvagn · M med datum;MLB880;M;2016-06-20;Beige terrängbil;Ljusa stålfälgar med runda hål;MLB 880;MLB880;MLB 880;
-SE-23.jpg;Saluvagn · M;MLB36U;M;;Beige terrängbil;Ljusa stålfälgar med runda hål;MLB 36U;MLBM36U;Ingen bekräftelse;OCR tog med det lilla M som står bredvid numret
-SE-24.jpg;Saluvagn · M med datum;MLB36U;M;2019-01-31;Beige terrängbil;Ljusa stålfälgar med runda hål;MLB 36U;MLB36U;MLB 36U;
+﻿Bild;Variant;Skylttext utan sidomärkning;Märkning;Giltighetsdatum på skylt;Fordon;Fälg;Rå OCR på JPG;Tre i rad, standard;Tre i rad, fler skyltformat;Kommentar
+SE-01.jpg;Standard;MLB803;;;Blå kombi;Silverfärgade femekrade fälgar;MLB803;MLB 803;MLB 803;
+SE-02.jpg;Standard;MLB36U;;;Röd sportbil;Guldfärgade kryssekrade fälgar;MLB36U;MLB 36U;MLB 36U;
+SE-03.jpg;USA-format;MLB803;;;Grön roadster;Kromade trådekerfälgar;MLB803;MLB 803;MLB 803;
+SE-04.jpg;USA-format;MLB36U;;;Gul taxi;Mörka sportfälgar;MLB36U;MLB 36U;MLB 36U;
+SE-05.jpg;MC / moped klass 1;MLB803;;;Beige terrängbil;Ljusa stålfälgar med runda hål;MLB803;MLB 803;MLB 803;
+SE-06.jpg;MC / moped klass 1;MLB36U;;;Beige terrängbil;Ljusa stålfälgar med runda hål;MLB36U;MLB 36U;MLB 36U;
+SE-07.jpg;Personlig;7TECKEN;;;Vit crossover;Tvåfärgade aerofälgar;7TECKEN;Ingen bekräftelse;7TECKEN;Personlig skylt
+SE-08.jpg;Personlig · liten;TECKEN;;;Grön roadster;Kromade trådekerfälgar;TECKEN;Ingen bekräftelse;TECKEN;Personlig skylt
+SE-09.jpg;Personlig · tvåradig;TECKEN;;;Beige terrängbil;Ljusa stålfälgar med runda hål;TECKEN;Ingen bekräftelse;TECKEN;Personlig skylt
+SE-10.jpg;Personlig · utan EU-märke;TECKEN;;;Blå kombi;Silverfärgade femekrade fälgar;TECKEN;Ingen bekräftelse;TECKEN;Personlig skylt
+SE-11.jpg;Taxi;MLB803;;;Svart taxi;Silverfärgade multiekerfälgar;MLB803;MLB 803;MLB 803;
+SE-12.jpg;Taxi;MLB36U;;;Vit crossover;Tvåfärgade aerofälgar;MLB36U;MLB 36U;MLB 36U;
+SE-13.jpg;Taxi · liten;MLB803;;;Gul taxi;Mörka sportfälgar;MLB803;MLB 803;MLB 803;
+SE-14.jpg;Taxi · liten;MLB36U;;;Grön roadster;Kromade trådekerfälgar;MLB36U;MLB 36U;MLB 36U;
+SE-15.jpg;Taxi · personlig;7TECKEN;;;Svart taxi;Silverfärgade multiekerfälgar;7TECKEN;Ingen bekräftelse;7TECKEN;Personlig skylt
+SE-16.jpg;Taxi · personlig liten;TECKEN;;;Gul taxi;Mörka sportfälgar;TECKEN;Ingen bekräftelse;TECKEN;Personlig skylt
+SE-17.jpg;Saluvagn · B;MLB803;B;;Röd sportbil;Guldfärgade kryssekrade fälgar;MLB803;MLB 803;MLB 803;
+SE-18.jpg;Saluvagn · B;MLB36U;B;;Blå kombi;Silverfärgade femekrade fälgar;MLB36U;MLB 36U;MLB 36U;
+SE-19.jpg;Saluvagn · B med datum;MLB803;B;2016-06-20;Vit crossover;Tvåfärgade aerofälgar;MLB803;MLB 803;MLB 803;
+SE-20.jpg;Saluvagn · B med datum;MLB36U;B;2019-01-31;Röd sportbil;Guldfärgade kryssekrade fälgar;MLB36U;MLB 36U;MLB 36U;
+SE-21.jpg;Saluvagn · M;MLB880;M;;Beige terrängbil;Ljusa stålfälgar med runda hål;MLBM880;MLB 880;MLB 880;Appen tar bort det extra M som OCR läste på den gröna tvåradiga skylten
+SE-22.jpg;Saluvagn · M med datum;MLB880;M;2016-06-20;Beige terrängbil;Ljusa stålfälgar med runda hål;MLB880;MLB 880;MLB 880;
+SE-23.jpg;Saluvagn · M;MLB36U;M;;Beige terrängbil;Ljusa stålfälgar med runda hål;MLBM36U;MLB 36U;MLB 36U;Appen tar bort det extra M som OCR läste på den gröna tvåradiga skylten
+SE-24.jpg;Saluvagn · M med datum;MLB36U;M;2019-01-31;Beige terrängbil;Ljusa stålfälgar med runda hål;MLB36U;MLB 36U;MLB 36U;
+FI-25.jpg;Finland · EU;KLM-387;;;Blå kombi;Silverfärgade femekrade fälgar;KLM387;KLM 387;KLM 387;Samma teckenföljd som ett svenskt standardnummer efter OCR
+FI-26.jpg;Finland · liten;NBB-620;;;Grön roadster;Kromade trådekerfälgar;NBB620;NBB 620;NBB 620;Samma teckenföljd som ett svenskt standardnummer efter OCR
+NO-27.jpg;Norge;ST38026;;;Röd sportbil;Guldfärgade kryssekrade fälgar;ST38026;Ingen bekräftelse;ST 38026;Norskt format
+NO-28.jpg;Norge · elbil;EK76832;;;Vit crossover;Tvåfärgade aerofälgar;EK76832;Ingen bekräftelse;EK 76832;Norskt format

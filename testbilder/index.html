@@ -50,7 +50,7 @@
 </main>
 <aside id="answer" hidden aria-live="polite">
   <b id="plate"></b> &nbsp; <span id="note"></span>
-  <small>Appens modeller läste JPG-filen en gång. Samma resultat skickades tre gånger till appens formatfilter för att simulera läget Tre i rad. Mobilkameran kan ge andra resultat. <a href="facit.csv" download>Hämta hela facit</a></small>
+  <small>Testet använder YOLO + Fast Plate OCR utan perspektivkorrigering. Samma avläsning av JPG-filen upprepas tre gånger för att simulera Tre i rad. Mobilkameran kan ge andra resultat. <a href="facit.csv" download>Hämta hela facit</a></small>
 </aside>
 <footer>
   <div class="group">
@@ -64,7 +64,7 @@
   </nav>
 </footer>
 <script>
-  // Variant, nummer på skylten, OCR på originalbilden, bekräftat standardnummer.
+  // Variant, skylttext, rå OCR, bekräftat nummer med standardfiltret, landskod.
   const cases = [
     ["Standard","MLB 803","MLB803","MLB 803"],
     ["Standard","MLB 36U","MLB36U","MLB 36U"],
@@ -86,10 +86,14 @@
     ["Saluvagn · B","MLB 36U","MLB36U","MLB 36U"],
     ["Saluvagn · B med datum","MLB 803","MLB803","MLB 803"],
     ["Saluvagn · B med datum","MLB 36U","MLB36U","MLB 36U"],
-    ["Saluvagn · M","MLB 880","MLBM880",null],
+    ["Saluvagn · M","MLB 880","MLBM880","MLB 880"],
     ["Saluvagn · M med datum","MLB 880","MLB880","MLB 880"],
-    ["Saluvagn · M","MLB 36U","MLBM36U",null],
-    ["Saluvagn · M med datum","MLB 36U","MLB36U","MLB 36U"]
+    ["Saluvagn · M","MLB 36U","MLBM36U","MLB 36U"],
+    ["Saluvagn · M med datum","MLB 36U","MLB36U","MLB 36U"],
+    ["Finland · EU","KLM-387","KLM387","KLM 387","FI"],
+    ["Finland · liten","NBB-620","NBB620","NBB 620","FI"],
+    ["Norge","ST 38026","ST38026",null,"NO"],
+    ["Norge · elbil","EK 76832","EK76832",null,"NO"]
   ];
   const byId = id => document.getElementById(id);
   const number = n => String(n).padStart(2, '0');
@@ -105,18 +109,24 @@
   }
   function display(index) {
     const i = (index + cases.length) % cases.length;
-    const [type, plate, read, accepted] = cases[i];
+    const [type, plate, read, accepted, country = 'SE'] = cases[i];
     list.selectedIndex = i;
     reveal(false);
-    photo.src = 'bilder/SE-' + number(i+1) + '.jpg';
+    photo.src = 'bilder/' + country + '-' + number(i+1) + '.jpg';
     photo.alt = type + ' på bil, testbild ' + (i+1);
     byId('number').textContent = number(i+1) + ' / ' + cases.length;
     byId('plate').textContent = plate;
-    byId('note').textContent = accepted
-      ? 'OCR läste ' + read + '. Formatfiltret godkände numret.'
-      : /personlig/i.test(type)
-        ? 'OCR läste ' + read + '. Den personliga skylten faller utanför standardformatet.'
-        : 'OCR läste ' + read + ' och tog med det lilla M:et. Formatfiltret avvisade resultatet.';
+    let note = 'OCR läste ' + read + '. ';
+    if (!accepted) {
+      note += 'Aktivera Inställningar → Fler skyltformat för att få ' + plate + '.';
+    } else if (country === 'FI') {
+      note += 'Båda lägena visar ' + accepted + '. Appen avgör inte landet.';
+    } else if (read !== accepted.replace(' ', '')) {
+      note += 'På den här gröna, tvåradiga skylten tar appen bort det extra M:et.';
+    } else {
+      note += 'Båda lägena godkänner numret.';
+    }
+    byId('note').textContent = note;
     history.replaceState(null, '', '#' + number(i+1));
   }
   async function fullscreen() {

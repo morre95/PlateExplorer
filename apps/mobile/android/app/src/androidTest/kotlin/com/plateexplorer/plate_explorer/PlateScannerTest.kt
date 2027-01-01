@@ -1,6 +1,7 @@
 package com.plateexplorer.plate_explorer
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -9,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,6 +18,42 @@ import org.junit.Test
 class PlateScannerTest {
     private val assets = InstrumentationRegistry.getInstrumentation().targetContext.assets
     private val engines = listOf("yoloFastPlate", "yoloPerspective")
+
+    @Test
+    fun dealerMarkerRequiresGreenTwoRowPlateAndStandardRemainder() {
+        val green = IntArray(100) { Color.rgb(0, 145, 90) }
+        assertTrue(hasDealerMarker("MLBM880", 100f, 115f, green))
+        assertTrue(hasDealerMarker("MLBM36U", 115f, 100f, green))
+        assertFalse(hasDealerMarker("MLBM880", 420f, 100f, green))
+        assertFalse(hasDealerMarker("MLBM880", 100f, 420f, green))
+        assertFalse(hasDealerMarker("MLBM88O", 100f, 115f, green))
+        assertFalse(hasDealerMarker("MLB880", 100f, 115f, green))
+        assertFalse(hasDealerMarker("MLBM880", 100f, 115f, IntArray(100) { Color.WHITE }))
+    }
+
+    @Test
+    fun readsNordicPlatePhotosWithoutRectification() {
+        val photos = InstrumentationRegistry.getInstrumentation().context.assets
+        val expected = mapOf(
+            "SE-07" to "7TECKEN", "SE-08" to "TECKEN", "SE-09" to "TECKEN", "SE-10" to "TECKEN",
+            "SE-15" to "7TECKEN", "SE-16" to "TECKEN", "SE-21" to "MLB880", "SE-22" to "MLB880",
+            "SE-23" to "MLB36U", "SE-24" to "MLB36U", "FI-25" to "KLM387", "FI-26" to "NBB620",
+            "NO-27" to "ST38026", "NO-28" to "EK76832"
+        )
+        PlateScanner.create(assets, "yoloFastPlate").use { scanner ->
+            for ((id, number) in expected) {
+                val frame = photos.open("$id.jpg").use { BitmapFactory.decodeStream(it) }
+                try {
+                    val plate = scanner.scan(frame, 0).single()
+                    assertEquals(id, number, plate.text)
+                    assertEquals(id, number, plate.candidate)
+                    assertEquals(id, number.length, plate.scores.size)
+                } finally {
+                    frame.recycle()
+                }
+            }
+        }
+    }
 
     @Test
     fun perspectiveReadsSlantedPlateAndReportsCorners() {

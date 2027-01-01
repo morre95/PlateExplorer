@@ -7,12 +7,44 @@ PlateObservation read(String? text, {double x = 0, double score = 0.95}) =>
     PlateObservation(
       text,
       Rectangle<double>(x, 0, 100, 25),
-      List.filled(6, score),
+      List.filled(text?.length ?? 0, score),
     );
 
 void main() {
   late PlateReader reader;
   setUp(() => reader = PlateReader(mode: ConfirmationMode.weighted));
+
+  test('Röster för olika långa skyltar får inte blandas', () {
+    reader = PlateReader(mode: ConfirmationMode.weighted, extended: true);
+    for (final (i, text) in ['TECKEN', 'TECKEN7', 'TECKEN7'].indexed) {
+      expect(reader.acceptFrame([read(text)], 120 * i), isEmpty);
+    }
+    expect(reader.progress, 2);
+    expect(reader.acceptFrame([read('TECKEN')], 360), isEmpty);
+    expect(reader.acceptFrame([read('TECKEN7')], 480), ['TECKEN7']);
+  });
+
+  test('Personliga skyltar kräver rätt antal säkra teckenpoäng', () {
+    for (final text in ['7TECKEN', 'TECKEN', 'X2']) {
+      final extended = PlateReader(
+        mode: ConfirmationMode.weighted,
+        extended: true,
+      );
+      for (final ms in [0, 100, 200]) {
+        expect(reader.acceptFrame([read(text)], ms), isEmpty);
+        expect(
+          extended.acceptFrame([read(text)], ms),
+          ms == 200 ? [text] : isEmpty,
+        );
+      }
+    }
+    final seven = read('7TECKEN');
+    expect(
+      PlateObservation(seven.text, seven.bounds, List.filled(6, 1.0)).canVote,
+      isFalse,
+    );
+    expect(read('7TE_KEN').canVote, isFalse);
+  });
 
   test('Tre träffar per position räcker utan tre identiska helnummer', () {
     for (final (i, text) in ['ABC123', 'ABC128', 'ABC123'].indexed) {

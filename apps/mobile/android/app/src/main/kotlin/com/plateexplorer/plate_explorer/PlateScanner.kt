@@ -261,11 +261,20 @@ internal class FastPlateOcr(assets: AssetManager, rectify: Boolean = false) : Pl
             confidenceBySlot[it] = confidence
             text.append(ALPHABET[best])
         }
-        val candidate = text.toString().trimEnd('_').ifEmpty { null }
+        val raw = text.toString().trimEnd('_')
+        // The small class M on a two-row dealer plate can be read as the
+        // first glyph of row two. Keep all seven characters on other plates.
+        val marker = hasDealerMarker(raw, box.width(), box.height(), pixels)
+        val candidate = (if (marker) raw.removeRange(3, 4) else raw).ifEmpty { null }
+        val votes = List(candidate?.length ?: 0) { i ->
+            confidenceBySlot[if (marker && i >= 3) i + 1 else i]
+        }
         // Keep the baseline threshold. Voting can still use the strong slots
         // from an otherwise uncertain reading.
-        val accepted = candidate?.takeIf { confidenceBySlot.all { it >= 0.5f } }
-        return Plate(box, accepted, candidate, confidenceBySlot.take(candidate?.length ?: 0), corners)
+        val accepted = candidate?.takeIf {
+            confidenceBySlot.indices.all { i -> (marker && i == 3) || confidenceBySlot[i] >= 0.5f }
+        }
+        return Plate(box, accepted, candidate, votes, corners)
     }
 
     override fun close() {
@@ -281,4 +290,19 @@ internal class FastPlateOcr(assets: AssetManager, rectify: Boolean = false) : Pl
         val DESTINATION = floatArrayOf(0f, 0f, 128f, 0f, 128f, 64f, 0f, 64f)
         val OCR_SHAPE = longArrayOf(1, HEIGHT.toLong(), WIDTH.toLong(), 3)
     }
+}
+
+private val dealerNumber = Regex("[A-HJ-PR-UW-Z]{3}M[0-9]{2}[0-9A-HJ-NPR-UW-Z]")
+
+internal fun hasDealerMarker(text: String, width: Float, height: Float, pixels: IntArray): Boolean {
+    if (text.length != 7 || !dealerNumber.matches(text)) return false
+    // The box is in sensor coordinates, so either side may be the longer one.
+    if (maxOf(width, height) > 1.55f * minOf(width, height)) return false
+    val green = pixels.count { p ->
+        val r = (p shr 16) and 255
+        val g = (p shr 8) and 255
+        val b = p and 255
+        g > 60 && g > r + 35 && g > b + 14
+    }
+    return green > pixels.size * 0.30f
 }

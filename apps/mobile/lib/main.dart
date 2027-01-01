@@ -95,7 +95,10 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   }
 
   void resetStream() {
-    reader = PlateReader(mode: widget.settings.confirmation);
+    reader = PlateReader(
+      mode: widget.settings.confirmation,
+      extended: widget.settings.extended,
+    );
     viewId = null;
     detected = null;
     rejection = null;
@@ -104,6 +107,7 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
   Future<void> openSettings() async {
     final previous = widget.settings.engine;
     final previousConfirmation = widget.settings.confirmation;
+    final previousExtended = widget.settings.extended;
     // Dispose the platform view while settings are open. Frames from the old
     // session must never count towards a confirmation in the new session.
     setState(() {
@@ -120,7 +124,8 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
       configuring = false;
       resetStream();
       if (previous != widget.settings.engine ||
-          previousConfirmation != widget.settings.confirmation) {
+          previousConfirmation != widget.settings.confirmation ||
+          previousExtended != widget.settings.extended) {
         last = null;
         error = null;
       }
@@ -191,7 +196,9 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
 
   String status(AppLocalizations strings) {
     if (!active) return strings.tryStationary;
-    if (detected == null) return strings.aimCamera;
+    if (detected == null) {
+      return reader.extended ? strings.aimExtended : strings.aimCamera;
+    }
     if (rejection == 'corners') return strings.cornersFailed;
     if (rejection == 'quality') return strings.qualityFailed;
     final hits = displayedHits;
@@ -201,7 +208,8 @@ class _ScannerPageState extends State<ScannerPage> with WidgetsBindingObserver {
     }
     if (hits >= PlateReader.requiredHits) return strings.confirmed;
     if (hits > 0) return strings.checking(hits, PlateReader.requiredHits);
-    return detected! ? strings.detected : strings.searching;
+    if (detected!) return strings.detected;
+    return reader.extended ? strings.searchingExtended : strings.searching;
   }
 
   @override

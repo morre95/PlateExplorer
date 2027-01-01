@@ -16,7 +16,7 @@ Vänta med design, poäng, databas, konton, molntjänster och iOS tills kamerate
 
 ## Aktuellt i appen
 
-Kugghjulet öppnar **Inställningar → Utvecklarinställningar → Skyltmotor**. Vald motor står under appnamnet. Båda valbara lägena använder samma svenska formatfilter och stöder båda bekräftelsemetoderna.
+Kugghjulet öppnar **Inställningar → Utvecklarinställningar → Skyltmotor**. Vald motor står under appnamnet. Båda motorerna stöder båda bekräftelsemetoderna. **Inställningar → Fler skyltformat** är av från början och breddar det svenska standardfiltret till personliga skyltar och norska nummer. Se bild 7–10, 15–16 och 25–28 i `testbilder/index.html`.
 
 | Val | Id till Android | Beteende |
 | --- | --- | --- |
@@ -27,8 +27,8 @@ Kugghjulet öppnar **Inställningar → Utvecklarinställningar → Skyltmotor**
 
 - Under **Språk** finns Systemspråk, Svenska och English. Appen följer telefonens språk från början, med engelska som reserv. Även status och felmeddelanden byter språk. Språkvalet ändrar inte vilka registreringsnummer som godkänns.
 - Under **Bekräftelse** finns **Tre i rad** (`consecutive`, förval) och **Viktad teckenröstning** (`weighted`). Vald metod visas under motorn och följer med vid motorbyte.
-- Bara språk, motor och bekräftelseläge sparas lokalt med `SharedPreferencesAsync`. Båda ML Kit-motorerna har tagits bort. Sparade `mlKit`, `yoloMlKit`, okända och avstängda val läses som `yoloFastPlate`. Ett sparat `yoloPerspective` respekteras.
-- Kameravyn tas bort i inställningarna och återskapas vid återgång om kameran var igång. En ny session börjar med noll träffar. Vid byte av motor eller bekräftelseläge rensas också senast bekräftade nummer.
+- Bara språk, motor, formatfilter och bekräftelseläge sparas lokalt med `SharedPreferencesAsync`. Båda ML Kit-motorerna har tagits bort. Sparade `mlKit`, `yoloMlKit`, okända och avstängda val läses som `yoloFastPlate`. Ett sparat `yoloPerspective` respekteras.
+- Kameravyn tas bort i inställningarna och återskapas vid återgång om kameran var igång. En ny session börjar med noll träffar. Vid byte av motor, formatfilter eller bekräftelseläge rensas också senast bekräftade nummer.
 - När egna modeller finns, lägg till dem i `PlateScanner.create`, testa på telefon och aktivera motsvarande val i `ScannerEngine.available`. Håll Dart-namn, sparade id:n och Android-fabriken synkroniserade.
 
 ## Börja i rätt repo
@@ -68,7 +68,8 @@ Första bygget kräver nätåtkomst för beroenden och GitHub Releases. Gradle h
 
 ## Verifierat hittills
 
-- Flutter 3.50.3, Dart 3.14.3. `flutter doctor -v`, `flutter analyze`, `dart test/reader_test.dart` och `flutter test` gick igenom. 16 tester totalt, varav fem för format, fem för teckenröstning och sex för inställningar och kamerakanalen. Flutter varnar för att den befintliga Kotlin-pluginen behöver migreras inför framtida versioner.
+- Flutter 3.50.3, Dart 3.14.3. `flutter analyze` och samtliga 19 tester i `flutter test` gick igenom.
+- På fysisk Android-telefon läste standardmotorn alla 28 JPG-filer med rätt tecken efter hantering av det lilla M:et på gröna tvåradiga saluvagnsskyltar. Båda bekräftelsemetoderna gav 20/28 med standardfiltret och 28/28 med Fler skyltformat när varje resultat upprepades tre gånger i Dart. Kameratest av den här versionen återstår.
 - Debug och ARM64-release byggda i `apps/mobile/build/app/outputs/flutter-apk/`. Projektet använder ännu debugnyckeln även för release. På en Android 16-emulator (API 36) kontrollerades förvalet och de fyra menyalternativen. Perspektivläget fanns kvar efter omstart och gick att byta tillbaka till standardläget. Den tidigare versionen kördes på Samsung SM-S921B, Android 17 (API 37). Den nya versionen återstår att testa med fysisk kamera.
 - Android Lint rapporterade 0 fel och 10 varningar om beroendeversioner, en äldre resurskatalog och förslag på Kotlin-funktioner. Båda APK-filerna innehöll rätt ONNX-filer enligt SHA-256 och saknade ML Kit-filer och ML Kit-referenser i DEX. Release saknar `android.permission.INTERNET` enligt `aapt2 dump permissions`. Debug har behörigheten för Flutter-verktygen.
 - Sex instrumenterade tester gick igenom på emulatorn. Båda lägena läste ABC 123 eller ABC 12X vid tre storlekar och fyra rotationer, totalt 24 lyckade läsningar. Rutorna täckte över 95 % av skyltens yta med IoU över 0,75.

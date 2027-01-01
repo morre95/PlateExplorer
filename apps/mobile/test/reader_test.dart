@@ -7,6 +7,38 @@ void main() {
     expect(PlateReader.parse('BOD-01X'), 'BOD 01X');
     expect(PlateReader.parse('XYZ  12P'), 'XYZ 12P');
   });
+  test('Fler format är ett tillval och kräver tre hela avläsningar', () {
+    for (final entry in {
+      '7TECKEN': '7TECKEN',
+      'TECKEN': 'TECKEN',
+      'X2': 'X2',
+      'EK76832': 'EK 76832',
+    }.entries) {
+      final standard = PlateReader();
+      final extended = PlateReader(extended: true);
+      for (final ms in [0, 120, 240]) {
+        expect(standard.accept([entry.key], ms), isEmpty);
+        expect(
+          extended.accept([entry.key], ms),
+          ms == 240 ? [entry.value] : isEmpty,
+        );
+      }
+    }
+    expect(PlateReader.parse('MLB36U', extended: true), 'MLB 36U');
+    expect(PlateReader.parse('MLBM880', extended: true), 'MLBM880');
+    for (final s in [
+      'A',
+      '12345678',
+      'ABC12O',
+      'ABC12V',
+      'AQC456',
+      'AB123X',
+      'ABC_4',
+      'A!',
+    ]) {
+      expect(PlateReader.parse(s, extended: true), isNull, reason: s);
+    }
+  });
   test('Avvisa otillåtna bokstäver, extra text och delträffar', () {
     for (final s in [
       'ABC12O',

@@ -49,6 +49,13 @@ class SettingsPage extends StatelessWidget {
                   },
                 ),
               ),
+              SwitchListTile(
+                title: Text(strings.extendedPlates),
+                subtitle: Text(strings.extendedPlatesDescription),
+                value: settings.extended,
+                onChanged: (value) =>
+                    _save(context, settings.setExtended(value)),
+              ),
               const Divider(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
