@@ -14,6 +14,20 @@ void main() {
   late PlateReader reader;
   setUp(() => reader = PlateReader(mode: ConfirmationMode.weighted));
 
+  test('Norska standardnummer kan få sju röster per bild utan tillval', () {
+    for (final extended in [false, true]) {
+      final scanner = PlateReader(
+        mode: ConfirmationMode.weighted,
+        extended: extended,
+      );
+      final plates = [read('ST38026'), read('EK76832', x: 400)];
+      expect(scanner.acceptFrame(plates, 0), isEmpty);
+      expect(scanner.acceptFrame(plates, 120), isEmpty);
+      expect(scanner.progress, 2);
+      expect(scanner.acceptFrame(plates, 240), ['ST 38026', 'EK 76832']);
+    }
+  });
+
   test('Röster för olika långa skyltar får inte blandas', () {
     reader = PlateReader(mode: ConfirmationMode.weighted, extended: true);
     for (final (i, text) in ['TECKEN', 'TECKEN7', 'TECKEN7'].indexed) {

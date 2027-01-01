@@ -226,8 +226,12 @@ void main() {
       await tap(tester, find.text('Start camera'));
       expect(sessions.values, ['yoloFastPlate']);
       final first = sessions.keys.single;
-      await event('frame', first, 100);
-      await event('frame', first, 200);
+      for (final ms in [0, 120, 240]) {
+        await event('frame', first, ms, text: 'ST38026');
+      }
+      expect(find.text('ST 38026'), findsOneWidget);
+      await event('frame', first, 360);
+      await event('frame', first, 480);
       expect(find.text('Checking plate · 2/3'), findsOneWidget);
       await tap(tester, find.byTooltip('Settings'));
       expect(find.byType(AndroidView, skipOffstage: false), findsNothing);
@@ -271,12 +275,17 @@ void main() {
       expect(settings.confirmation, ConfirmationMode.weighted);
       expect(find.text('ABC 123'), findsNothing);
       expect(settings.extended, isFalse);
+      for (final ms in [1300, 1420, 1540]) {
+        await event('frame', sessions.keys.last, ms, text: 'EK76832');
+      }
+      expect(find.text('EK 76832'), findsOneWidget);
       await tap(tester, find.byTooltip('Settings'));
       await tap(tester, find.text('More plate formats'));
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect((await AppSettings.load(prefs)).extended, isTrue);
-      for (final ms in [1300, 1400, 1500]) {
+      expect(find.text('EK 76832'), findsNothing);
+      for (final ms in [1700, 1800, 1900]) {
         await event('frame', sessions.keys.last, ms, text: '7TECKEN');
       }
       expect(find.text('7TECKEN'), findsOneWidget);
@@ -285,7 +294,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('7TECKEN'), findsNothing);
-      await event('failure', sessions.keys.last, 1600);
+      await event('failure', sessions.keys.last, 2000);
       expect(
         find.text('Could not load the plate recognition engine.'),
         findsOneWidget,

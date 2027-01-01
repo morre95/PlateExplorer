@@ -7,12 +7,31 @@ void main() {
     expect(PlateReader.parse('BOD-01X'), 'BOD 01X');
     expect(PlateReader.parse('XYZ  12P'), 'XYZ 12P');
   });
-  test('Fler format är ett tillval och kräver tre hela avläsningar', () {
+  test('Norska standardnummer på bild 27 och 28 fungerar i båda lägena', () {
+    for (final extended in [false, true]) {
+      final reader = PlateReader(extended: extended);
+      expect(reader.accept(['ST38026', 'EK76832'], 0), isEmpty);
+      expect(reader.accept(['st 38026', 'ek 76832'], 120), isEmpty);
+      expect(reader.accept(['ST38026', 'EK76832'], 240), [
+        'ST 38026',
+        'EK 76832',
+      ]);
+    }
+    for (final invalid in [
+      'ST3802',
+      'EK768322',
+      'ST38O26',
+      '3T38026',
+      'EK76 832',
+    ]) {
+      expect(PlateReader.parse(invalid), isNull, reason: invalid);
+    }
+  });
+  test('Personliga skyltar är ett tillval och kräver tre hela avläsningar', () {
     for (final entry in {
       '7TECKEN': '7TECKEN',
       'TECKEN': 'TECKEN',
       'X2': 'X2',
-      'EK76832': 'EK 76832',
     }.entries) {
       final standard = PlateReader();
       final extended = PlateReader(extended: true);

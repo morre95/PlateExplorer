@@ -16,7 +16,7 @@ Vänta med design, poäng, databas, konton, molntjänster och iOS tills kamerate
 
 ## Aktuellt i appen
 
-Kugghjulet öppnar **Inställningar → Utvecklarinställningar → Skyltmotor**. Vald motor står under appnamnet. Båda motorerna stöder båda bekräftelsemetoderna. **Inställningar → Fler skyltformat** är av från början och breddar det svenska standardfiltret till personliga skyltar och norska nummer. Se bild 7–10, 15–16 och 25–28 i `testbilder/index.html`.
+Kugghjulet öppnar **Inställningar → Utvecklarinställningar → Skyltmotor**. Vald motor står under appnamnet. Båda motorerna stöder båda bekräftelsemetoderna. Standardfiltret läser svenska och norska standardnummer. **Inställningar → Fler skyltformat** är av från början och lägger till personliga skyltar. Se bild 7–10, 15–16 och 25–28 i `testbilder/index.html`.
 
 | Val | Id till Android | Beteende |
 | --- | --- | --- |
@@ -68,8 +68,9 @@ Första bygget kräver nätåtkomst för beroenden och GitHub Releases. Gradle h
 
 ## Verifierat hittills
 
-- Flutter 3.50.3, Dart 3.14.3. `flutter analyze` och samtliga 19 tester i `flutter test` gick igenom.
-- På fysisk Android-telefon läste standardmotorn alla 28 JPG-filer med rätt tecken efter hantering av det lilla M:et på gröna tvåradiga saluvagnsskyltar. Båda bekräftelsemetoderna gav 20/28 med standardfiltret och 28/28 med Fler skyltformat när varje resultat upprepades tre gånger i Dart. Kameratest av den här versionen återstår.
+- Flutter 3.50.3, Dart 3.14.3. `flutter analyze` och samtliga 21 tester i `flutter test` gick igenom.
+- På fysisk Android-telefon läste standardmotorn alla 28 JPG-filer med rätt tecken efter hantering av det lilla M:et på gröna tvåradiga saluvagnsskyltar. Vid återspelning av telefonens avläsningar tre gånger i Dart gav båda bekräftelsemetoderna 22/28 med standardfiltret och 28/28 med Fler skyltformat. De sex personliga skyltarna kräver tillvalet.
+- Användaren bekräftade i kameratest att bild 21 och 23 fungerar och att både personliga och norska nummer fungerar med Fler skyltformat. Kontrollera bild 27 och 28 med tillvalet avstängt i den nya versionen.
 - Debug och ARM64-release byggda i `apps/mobile/build/app/outputs/flutter-apk/`. Projektet använder ännu debugnyckeln även för release. På en Android 16-emulator (API 36) kontrollerades förvalet och de fyra menyalternativen. Perspektivläget fanns kvar efter omstart och gick att byta tillbaka till standardläget. Den tidigare versionen kördes på Samsung SM-S921B, Android 17 (API 37). Den nya versionen återstår att testa med fysisk kamera.
 - Android Lint rapporterade 0 fel och 10 varningar om beroendeversioner, en äldre resurskatalog och förslag på Kotlin-funktioner. Båda APK-filerna innehöll rätt ONNX-filer enligt SHA-256 och saknade ML Kit-filer och ML Kit-referenser i DEX. Release saknar `android.permission.INTERNET` enligt `aapt2 dump permissions`. Debug har behörigheten för Flutter-verktygen.
 - Sex instrumenterade tester gick igenom på emulatorn. Båda lägena läste ABC 123 eller ABC 12X vid tre storlekar och fyra rotationer, totalt 24 lyckade läsningar. Rutorna täckte över 95 % av skyltens yta med IoU över 0,75.
@@ -87,7 +88,7 @@ Alla sökvägar nedan utgår från `apps/mobile`.
 - `PlateRectifier.kt` – beräknar hörnen från ytterkanter och ljuskontrast i ett litet rättvänt utsnitt. Ingen extra tränad modell. Vid svaga kanter, reflexer eller ljus bakgrund kan perspektivläget missa en skylt som standardläget läser.
 - `PlateScanner.kt` i samma paket – motorfabrik, ONNX Runtime 1.28.0, YOLOv9-t 512 med inbyggd NMS och FastPlateOCR CCT-S v2 Global. Detektion från 0,25. Upp till fyra utsnitt från originalbilden per analys. Fast Plate OCR kräver minst 0,5 per teckenposition i förvalt läge. Röstningen kan använda enskilda säkra tecken. Bildstorlek, färgordning och alfabet är kopplade till de valda modellfilerna.
 - `android/app/src/androidTest/kotlin/com/plateexplorer/plate_explorer/PlateScannerTest.kt` – verkliga modellkörningar på syntetiskt underlag.
-- `lib/features/scanner/plate_reader.dart` – standardformat ABC 123 och ABC 12X. Förvalet kräver tre matchande analyser i följd, högst 750 ms mellan träffar. Samma rad två gånger i en bild räknas en gång. En kontinuerligt synlig skylt bekräftas bara en gång.
+- `lib/features/scanner/plate_reader.dart` – standardformat ABC 123, ABC 12X och AB 12345. Förvalet kräver tre matchande analyser i följd, högst 750 ms mellan träffar. Samma rad två gånger i en bild räknas en gång. En kontinuerligt synlig skylt bekräftas bara en gång.
 - `test/voting_test.dart` – läsfel i olika positioner, svaga röster, flera skyltar och tidsgränser. Viktad röstning matchar ramar en till en med IoU ≥ 0,3. Per skylt används de senaste fem bilderna inom 1,2 s. Varje tecken behöver tre röster på minst 0,5, minst 60 % av vikten och minst 0,7 i snitt. Formatkontroll sker efter sammanvägning. Trösklarna är utgångsvärden för utvärdering.
 - `test/reader_test.dart` – format, otillåtna tecken, avbrott, dubbletter och flera samtidiga skyltar.
 - `test/settings_test.dart` – motorval, lagring, språk, fel och ny kamerasession vid byte.

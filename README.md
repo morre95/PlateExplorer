@@ -1,6 +1,6 @@
 # PlateExplorer
 
-En Android-prototyp för lokal avläsning av svenska registreringsnummer.
+En Android-prototyp för lokal avläsning av svenska och norska registreringsnummer.
 Tryck på **Starta kameran** för att börja. En grön ram markerar en möjlig skylt.
 Bilder och registreringsnummer sparas inte på disk och skickas
 inte till någon server.
@@ -9,10 +9,11 @@ inte till någon server.
 
 Öppna kugghjulet för att välja **Systemspråk**, **Svenska** eller **English**.
 Appen följer telefonens språk från början och använder engelska som reserv.
-Språkvalet påverkar bara gränssnittet. Förvalet läser svenska standardnummer.
+Språkvalet påverkar bara gränssnittet. Förvalet läser svenska standardnummer
+som ABC 123 och ABC 12X samt norska standardnummer som ST 38026.
 
 Slå på **Inställningar → Fler skyltformat** för att även läsa personliga skyltar
-som TECKEN och 7TECKEN samt norska nummer som EK 76832. Det bredare filtret
+som TECKEN och 7TECKEN. Det bredare filtret
 kan ge fler felträffar. Det fungerar med båda motorerna och bekräftelselägena.
 OCR-modellen läser A–Z och 0–9. Den återger inte mellanslag, bindestreck eller
 Å, Ä och Ö. Appen bestämmer inte land eller skylttyp. Finska KLM-387 visas
@@ -40,7 +41,7 @@ kontrollerna igen. **Visa facit** visar resultatet för en bild.
 
 - Bild 7–10, 15 och 16 har personliga skyltar. Jämför med **Fler skyltformat** av och på.
 - Bild 21 och 23 har ett litet M som kan hamna mitt i OCR-texten. Appen tar bort det om utsnittet är grönt, nästan kvadratiskt och resterande tecken ger ett svenskt standardnummer. Jämför med 22 och 24.
-- Bild 25 och 26 är finska. Bild 27 och 28 är norska och kräver **Fler skyltformat**.
+- Bild 25 och 26 är finska. Bild 27 och 28 ska ge **ST 38026** och **EK 76832** även med **Fler skyltformat** avstängt.
 
 [Facit](testbilder/facit.csv) visar rå OCR och simulerad bekräftelse med
 samma läsning tre gånger. Bilderna ingår enbart i Androids testpaket.

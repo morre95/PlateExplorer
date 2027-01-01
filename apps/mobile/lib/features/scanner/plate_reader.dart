@@ -39,26 +39,24 @@ class PlateReader {
 
   final ConfirmationMode mode;
   final bool extended;
-  static final _pattern = RegExp(
+  static final _swedish = RegExp(
     r'^([A-HJ-PR-UW-Z]{3})[\s-]*([0-9]{2}[0-9A-HJ-NPR-UW-Z])$',
   );
+  static final _norwegian = RegExp(r'^([A-Z]{2}) *([0-9]{5})$');
   static final _ocrText = RegExp(r'^[A-Z0-9]{2,7}$');
-  static final _norwegian = RegExp(r'^([A-Z]{2})([0-9]{5})$');
   static final _reserved = RegExp(
     r'^(?:[A-Z]{3}[0-9]{2}[A-Z0-9]|[A-Z]{2}[0-9]{3}[A-Z])$',
   );
 
   static String? parse(String line, {bool extended = false}) {
     final text = line.trim().toUpperCase();
-    final match = _pattern.firstMatch(text);
+    final match = _swedish.firstMatch(text) ?? _norwegian.firstMatch(text);
     if (match != null) return '${match[1]!} ${match[2]!}';
     // Keep invalid standard numbers (e.g. ABC12O) and diplomatic formats
     // out of the personal-plate fallback. The OCR emits no separators.
     if (!extended || !_ocrText.hasMatch(text) || _reserved.hasMatch(text)) {
       return null;
     }
-    final norwegian = _norwegian.firstMatch(text);
-    if (norwegian != null) return '${norwegian[1]!} ${norwegian[2]!}';
     return text;
   }
 
@@ -169,7 +167,7 @@ class _Track {
     // Every analyzed frame occupies one slot, including missed detections.
     if (plate == null ||
         !plate.canVote ||
-        (!extended && plate.scores.length != 6)) {
+        (!extended && plate.scores.length < 6)) {
       plate = null;
     }
     _votes.add((plate: plate, ms: ms));
